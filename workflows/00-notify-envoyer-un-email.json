@@ -1,0 +1,453 @@
+{
+  "id": "YrE2jCnSqsaYcGqp",
+  "name": "Notify: envoyer un e-mail",
+  "description": "Sous-workflow d'envoi d'e-mails partagé par les 12 autres, pour régler SMTP et adresses à un seul endroit. Entrées : destinataire (vide = équipe), sujet, texte, origine. Sorties : ok, erreur. Garde les envois ratés.",
+  "nodes": [
+    {
+      "id": "5c4ad935-1991-44fd-a2e0-c0fb0ba89397",
+      "name": "Demande d’envoi",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        256
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "destinataire",
+              "type": "string"
+            },
+            {
+              "name": "sujet",
+              "type": "string"
+            },
+            {
+              "name": "texte",
+              "type": "string"
+            },
+            {
+              "name": "origine",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "Ces quatre noms de champs sont utilisés par tous les autres workflows. Ne les renommez pas."
+    },
+    {
+      "id": "8bfedd85-9ef4-466f-8a07-237d62d4aece",
+      "name": "Destinataire externe ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        256
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.destinataire || \"\").trim() }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "942eda7f-0038-47e4-87f3-fdbe668ac0cd",
+      "name": "Envoyer au destinataire",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        524,
+        160
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "<__PLACEHOLDER_VALUE__Adresse d’expédition (ex. contact@votre-domaine.fr)__>",
+        "toEmail": "={{ $json.destinataire.trim() }}",
+        "subject": "={{ $json.sujet }}",
+        "emailFormat": "text",
+        "text": "={{ $json.texte }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "webhookId": "69f4277f-4259-4987-9c5a-8bb7b1a30fea"
+    },
+    {
+      "id": "046e9627-7f36-4ec6-be0e-07493f779ee7",
+      "name": "Return envoyé",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1064,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "a2",
+              "name": "erreur",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d61b6a37-45c6-4acb-bc51-ee783b3ba1e7",
+      "name": "Envoyer à l’équipe",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        524,
+        352
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "<__PLACEHOLDER_VALUE__Adresse d’expédition (ex. contact@votre-domaine.fr)__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Adresse qui reçoit les alertes internes__>",
+        "subject": "={{ $json.sujet.startsWith(\"[n8n]\") ? $json.sujet : \"[n8n] \" + $json.sujet }}",
+        "emailFormat": "text",
+        "text": "={{ $json.texte }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "webhookId": "5292813e-5a85-4035-b2f1-dae47a79f8bb",
+      "notes": "Ajoute [n8n] au début du sujet. Les workflows 02 et 08 s’en servent pour ignorer nos propres alertes : sans lui, ils tourneraient en boucle."
+    },
+    {
+      "id": "f42639c5-5678-4038-98aa-f857f63bfb64",
+      "name": "Conserver l’envoi échoué",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1064,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "VHW7injBuaBjpMpI",
+          "cachedResultName": "journal_notifications"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "destinataire": "={{ $(\"Demande d’envoi\").item.json.destinataire || \"équipe\" }}",
+            "sujet": "={{ $(\"Demande d’envoi\").item.json.sujet }}",
+            "contenu": "={{ $(\"Demande d’envoi\").item.json.texte }}",
+            "origine": "={{ $(\"Demande d’envoi\").item.json.origine }}",
+            "statut": "echec",
+            "erreur": "={{ $json.error?.message ?? $json.error ?? \"Envoi non confirmé : vérifier l’accès SMTP\" }}"
+          },
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8933342-2e9f-40fc-b1f3-d0d2840700a4",
+      "name": "Return échec",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1288,
+        540
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b2",
+              "name": "erreur",
+              "value": "={{ $json.erreur }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "973989f6-528d-4da8-a69e-74789063bb7f",
+      "name": "Envoi confirmé ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        764,
+        256
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.messageId || \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Contrôle messageId, car sans accès SMTP le nœud d’envoi sort par la voie normale sans avoir rien envoyé."
+    },
+    {
+      "id": "a9f7287a-1753-4401-9fd1-65b5f103f985",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 920,
+        "content": "## Notify : envoyer un e-mail\n\n### Comment ça marche\nLes 12 autres workflows passent par ici pour envoyer leurs e-mails. L’accès SMTP et les adresses se règlent donc à un seul endroit. Seule la demande de validation du workflow 11 a son propre réglage.\n\nCe workflow ne démarre jamais seul : un autre l’appelle avec quatre champs.\n- `destinataire` : adresse du client, ou vide pour écrire à l’équipe\n- `sujet` et `texte`\n- `origine` : nom du workflow qui demande l’envoi\n\nIl répond `ok` (vrai ou faux) et `erreur`. L’appelant sait ainsi si le message est vraiment parti.\n\n### Mise en service\n1. Créez l’accès SMTP de votre messagerie et choisissez-le dans les **deux** nœuds d’envoi.\n2. Remplissez l’adresse d’expédition dans ces deux nœuds, puis l’adresse de l’équipe dans « Envoyer à l’équipe ».\n3. Publiez ce workflow en premier : tous les autres en dépendent.\n4. Lancez un essai avec `destinataire` vide et vérifiez la réception.\n\n### Envois ratés\nIls sont gardés avec leur texte dans la table `journal_notifications`, statut `echec`. Ils ne sont pas renvoyés automatiquement.\n\n### Personnaliser\n- Pour un autre canal (Telegram, Slack), ajoutez-le après « Envoyer à l’équipe » et gardez les réponses `ok` et `erreur`"
+      }
+    },
+    {
+      "id": "dc1dfd2e-df0d-4e6b-b8a2-18749d52f2be",
+      "name": "Note : choisir le destinataire",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 540,
+        "content": "## 1. Choisir le destinataire\nSans adresse, le message est interne et part à l’équipe."
+      }
+    },
+    {
+      "id": "5b4fd805-1c2e-419c-a26c-f4d44a011d45",
+      "name": "Note : envoyer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 480,
+        "height": 540,
+        "content": "## 2. Envoyer et vérifier\n3 essais, espacés de 5 secondes. L’envoi ne compte que si la messagerie renvoie un identifiant."
+      }
+    },
+    {
+      "id": "e77407b8-d856-4f5e-aa46-cc1ad636ac1c",
+      "name": "Note : message envoyé",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 360,
+        "content": "## Message envoyé\nRépond `ok` = vrai au workflow appelant."
+      }
+    },
+    {
+      "id": "c4ccaecd-5732-4909-af06-81a988e42f6f",
+      "name": "Note : envoi raté",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 340,
+        "content": "## Envoi raté\nLe message est gardé, puis `ok` = faux est renvoyé. L’appelant continue au lieu de s’arrêter."
+      }
+    },
+    {
+      "id": "406cf61a-50d5-467e-a8c0-6a1236d8c4e5",
+      "name": "Note : attention aux réglages",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        560
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 480,
+        "height": 320,
+        "content": "## Attention : à régler en premier\nConcerne « Envoyer au destinataire » et « Envoyer à l’équipe ».\n\nSans accès SMTP ni adresses, **aucun e-mail ne part**, y compris les alertes de panne. Les autres workflows continuent sans s’arrêter : le problème ne se voit que dans `journal_notifications`."
+      }
+    }
+  ],
+  "connections": {
+    "Demande d’envoi": {
+      "main": [
+        [
+          {
+            "node": "Destinataire externe ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Destinataire externe ?": {
+      "main": [
+        [
+          {
+            "node": "Envoyer au destinataire",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer à l’équipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer au destinataire": {
+      "main": [
+        [
+          {
+            "node": "Envoi confirmé ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conserver l’envoi échoué",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer à l’équipe": {
+      "main": [
+        [
+          {
+            "node": "Envoi confirmé ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conserver l’envoi échoué",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conserver l’envoi échoué": {
+      "main": [
+        [
+          {
+            "node": "Return échec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoi confirmé ?": {
+      "main": [
+        [
+          {
+            "node": "Return envoyé",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conserver l’envoi échoué",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 120,
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [],
+  "active": false,
+  "pinData": {}
+}

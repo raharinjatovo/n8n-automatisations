@@ -1,0 +1,897 @@
+{
+  "id": "oLzlBwatUEgU2NDT",
+  "name": "01. Capturer et relancer les prospects",
+  "description": "Enregistre chaque prospect du formulaire ou d'une publicité, prévient l'équipe et confirme la réception, puis relance au plus 3 fois ceux qui ont donné leur accord. But : ne laisser aucune demande sans suite. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "fafe6b4d-800d-4cdf-844f-7490a679b334",
+      "name": "Formulaire de contact",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "formTitle": "Parlez-nous de votre projet",
+        "formDescription": "Nous vous répondons rapidement.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nom",
+              "fieldName": "nom",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "E-mail",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Téléphone",
+              "fieldName": "telephone",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Entreprise",
+              "fieldName": "entreprise",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Votre besoin",
+              "fieldName": "besoin",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Suivi",
+              "fieldName": "consentement",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "J’accepte de recevoir des e-mails de suivi sur ma demande"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldName": "source",
+              "fieldType": "hiddenField"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "ignoreBots": true,
+          "path": "contact",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Merci, votre demande est bien arrivée."
+            }
+          }
+        }
+      },
+      "webhookId": "9a4c0a21-24c3-4141-bc2a-cec93c523572"
+    },
+    {
+      "id": "3fc49d9f-3c60-4696-86f0-d89bdf56fe05",
+      "name": "Normaliser le prospect",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        256
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "email",
+              "type": "string",
+              "value": "={{ ($json.body?.email ?? $json.email ?? \"\").toString().trim().toLowerCase() }}"
+            },
+            {
+              "id": "p2",
+              "name": "nom",
+              "type": "string",
+              "value": "={{ ($json.body?.nom ?? $json.nom ?? \"\").toString().trim().slice(0, 120) }}"
+            },
+            {
+              "id": "p3",
+              "name": "telephone",
+              "type": "string",
+              "value": "={{ ($json.body?.telephone ?? $json.telephone ?? \"\").toString().trim().slice(0, 30) }}"
+            },
+            {
+              "id": "p4",
+              "name": "entreprise",
+              "type": "string",
+              "value": "={{ ($json.body?.entreprise ?? $json.entreprise ?? \"\").toString().trim().slice(0, 120) }}"
+            },
+            {
+              "id": "p5",
+              "name": "besoin",
+              "type": "string",
+              "value": "={{ ($json.body?.besoin ?? $json.besoin ?? \"\").toString().trim().slice(0, 2000) }}"
+            },
+            {
+              "id": "p6",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $json.body ? ($json.body.source || \"publicite\") : ($json.source || \"formulaire\") }}"
+            },
+            {
+              "id": "p7",
+              "name": "consentement",
+              "type": "boolean",
+              "value": "={{ $json.body ? $json.body.consentement === true : ($json.consentement ?? []).length > 0 }}"
+            },
+            {
+              "id": "p8",
+              "name": "via_webhook",
+              "type": "boolean",
+              "value": "={{ !!$json.body }}"
+            }
+          ]
+        }
+      },
+      "notes": "Pourquoi : le formulaire et la publicité n’envoient pas leurs champs au même endroit. L’e-mail est mis en minuscules pour éviter les fiches en double. via_webhook indique si une réponse technique est attendue."
+    },
+    {
+      "id": "63db4e8c-bbab-4773-b54d-a2da9a0deb65",
+      "name": "Prospect venu d’une publicité",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        352
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prospect",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "97fd53e0-2a66-4b25-8392-42c48a83f32c",
+      "notes": "Adresse : POST /webhook/prospect\nExemple : {\"nom\": \"Ana\", \"email\": \"ana@exemple.fr\", \"telephone\": \"\", \"entreprise\": \"\", \"besoin\": \"Devis\", \"source\": \"facebook\", \"consentement\": true}\nObligatoires : nom et email. consentement doit valoir true, sans guillemets, sinon aucune relance ne part.\nCette adresse n’a pas de mot de passe : à protéger avant de la rendre publique."
+    },
+    {
+      "id": "da6d0c5b-aacd-49a6-86d1-7eca6ffec4e2",
+      "name": "E-mail et nom valides ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        256
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ /^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]{2,}$/.test($json.email) && $json.nom.length > 0 }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "790b1ee6-f41f-45db-ad8f-431f86a3499d",
+      "name": "Chercher le contact",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Jxl17QqS62excnp3",
+          "cachedResultName": "contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.email }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "notes": "Continue même si le contact n’existe pas encore (réglage « Always Output Data »). Sans ce réglage, un nouveau prospect ne serait jamais enregistré."
+    },
+    {
+      "id": "209ba3e6-db73-46aa-9813-de5b3d348c7c",
+      "name": "Enregistrer dans le CRM",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        928,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Jxl17QqS62excnp3",
+          "cachedResultName": "contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Normaliser le prospect\").first().json.email }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "email": "={{ $(\"Normaliser le prospect\").first().json.email }}",
+            "nom": "={{ $(\"Normaliser le prospect\").first().json.nom }}",
+            "telephone": "={{ $(\"Normaliser le prospect\").first().json.telephone || $json.telephone || \"\" }}",
+            "entreprise": "={{ $(\"Normaliser le prospect\").first().json.entreprise || $json.entreprise || \"\" }}",
+            "source": "={{ $json.source || $(\"Normaliser le prospect\").first().json.source }}",
+            "besoin": "={{ $(\"Normaliser le prospect\").first().json.besoin }}",
+            "statut": "={{ [\"client\", \"gagne\", \"stop\"].includes($json.statut) ? $json.statut : \"en_relance\" }}",
+            "consentement": "={{ $(\"Normaliser le prospect\").first().json.consentement }}",
+            "etape_relance": 0,
+            "prochaine_relance": "={{ $now.plus(2, \"days\").toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "notes": "Garde les statuts client, gagne et stop. Tout autre statut, même repondu, repasse à en_relance. L’accord est remplacé par celui de la nouvelle demande. Première relance fixée à 2 jours."
+    },
+    {
+      "id": "27d96ba6-64e4-4cab-ade2-a09d721ffde2",
+      "name": "Refus web attendu ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        496
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.via_webhook }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2c9b282b-0238-43a3-b142-55de260dff3c",
+      "name": "Répondre 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        928,
+        496
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"validation_error\",\"message\":\"Les champs nom et email (valide) sont obligatoires.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "333681fc-42dd-4ce5-8b76-ee6753e7db5f",
+      "name": "Réponse web attendue ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1184,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Normaliser le prospect\").first().json.via_webhook }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f81d07bd-603d-4119-b3fe-e2847d9668a5",
+      "name": "Répondre 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1408,
+        160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"statut\":\"recu\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "de9a7979-c577-411c-a28d-46851ed6dc2f",
+      "name": "Alerter l’équipe du prospect",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        352
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Nouveau prospect : {{ $json.nom }}",
+            "texte": "=Nom : {{ $json.nom }}\nE-mail : {{ $json.email }}\nTéléphone : {{ $json.telephone || \"non indiqué\" }}\nEntreprise : {{ $json.entreprise || \"non indiquée\" }}\nSource : {{ $json.source }}\nBesoin : {{ $json.besoin || \"non précisé\" }}",
+            "origine": "Prospects"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "notes": "Destinataire vide = adresse de l’équipe réglée dans Notify."
+    },
+    {
+      "id": "c4892b79-d7f2-462f-920e-5fa2a57d9956",
+      "name": "Accuser réception au prospect",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        544
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "={{ $json.email }}",
+            "sujet": "Votre demande est bien arrivée",
+            "texte": "=Bonjour {{ $json.nom }},\n\nMerci pour votre message. Nous l’avons bien reçu et nous revenons vers vous rapidement.\n\nÀ bientôt.",
+            "origine": "Prospects"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "fc8fe75e-c3fa-4b23-ba2d-4fdaefa1ad2a",
+      "name": "Jours ouvrés à 9 h 30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        920
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4ef97046-1053-4b15-87ac-2313b5ce494f",
+      "name": "Lire les prospects à relancer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        920
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Jxl17QqS62excnp3",
+          "cachedResultName": "contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "statut",
+              "condition": "eq",
+              "keyValue": "en_relance"
+            },
+            {
+              "keyName": "consentement",
+              "condition": "isTrue"
+            },
+            {
+              "keyName": "prochaine_relance",
+              "condition": "lte",
+              "keyValue": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "notes": "Trois conditions : statut en_relance, accord donné, date de prochaine relance dépassée."
+    },
+    {
+      "id": "379c3438-f081-40f7-bebf-2c72970b0ca6",
+      "name": "Envoyer la relance",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        920
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "={{ $json.email }}",
+            "sujet": "={{ [\"Avez-vous eu le temps d’y réfléchir ?\", \"Toujours intéressé par votre projet ?\", \"Dernier message de notre part\"][Math.min($json.etape_relance ?? 0, 2)] }}",
+            "texte": "=Bonjour {{ $json.nom }},\n\n{{ [\"Vous nous avez contactés récemment. Avez-vous des questions auxquelles nous pouvons répondre ?\", \"Je reviens vers vous au sujet de votre demande. Souhaitez-vous que nous en parlions quelques minutes ?\", \"Sans retour de votre part, nous ne vous écrirons plus à ce sujet. Vous pouvez nous recontacter quand vous le souhaitez.\"][Math.min($json.etape_relance ?? 0, 2)] }}\n\nPour ne plus recevoir de message, répondez simplement STOP.",
+            "origine": "Prospects"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "notes": "etape_relance choisit le texte : 0 = première relance, 1 = deuxième, 2 = dernier message."
+    },
+    {
+      "id": "60406504-f4dd-47fe-885a-fbe94a97743c",
+      "name": "Relances vraiment envoyées",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        920
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Notify renvoie ok = false si l’e-mail n’est pas parti. Ce filtre évite de compter une relance qui n’a jamais été reçue."
+    },
+    {
+      "id": "24ba2ba2-54c8-4520-90df-325406585454",
+      "name": "Programmer l’étape suivante",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        920
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Jxl17QqS62excnp3",
+          "cachedResultName": "contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Lire les prospects à relancer\").item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "etape_relance": "={{ ($(\"Lire les prospects à relancer\").item.json.etape_relance ?? 0) + 1 }}",
+            "statut": "={{ ($(\"Lire les prospects à relancer\").item.json.etape_relance ?? 0) >= 2 ? \"sans_reponse\" : \"en_relance\" }}",
+            "prochaine_relance": "={{ $now.plus(($(\"Lire les prospects à relancer\").item.json.etape_relance ?? 0) === 0 ? 3 : 5, \"days\").toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "notes": "3 jours après la première relance, 5 jours après la deuxième. Après la troisième, le statut devient sans_reponse."
+    },
+    {
+      "id": "f1957f1a-8434-4c96-ba6d-094480631a1f",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 1100,
+        "content": "## 01. Capturer et relancer les prospects\n\n### Comment ça marche\nCe workflow évite de laisser une demande sans suite. Il a deux parties indépendantes.\n\n1. **À chaque demande**, reçue par le formulaire ou par une publicité, il enregistre la fiche, prévient l’équipe et confirme la réception au prospect.\n2. **Du lundi au vendredi à 9 h 30** (heure de Paris), il relance par e-mail les prospects qui ont donné leur accord, trois fois au plus.\n\n### Mise en service\n1. Dans « Notify: envoyer un e-mail », ajoutez l’accès SMTP, l’adresse d’envoi et celle de l’équipe, puis publiez-le.\n2. Publiez « 12. Surveiller et réparer les workflows », qui signale les pannes.\n3. Retirez les contacts d’essai (TEST, example.com) de la table `contacts`.\n4. Publiez ce workflow, puis envoyez une demande avec votre propre adresse et vérifiez la fiche et les deux e-mails.\n\nPour des visiteurs extérieurs, n8n doit avoir une adresse https publique.\n\n### Statuts dans la table `contacts`\n- `en_relance` : peut être relancé\n- `sans_reponse` : trois relances envoyées\n- `client` : vente reçue par le workflow 05\n- `repondu`, `gagne`, `stop` : à mettre à la main\n\n### Personnaliser\n- Textes des relances : « Envoyer la relance »\n- Délais : « Enregistrer dans le CRM » (premier) et « Programmer l’étape suivante » (suivants)\n- Jour et heure : « Jours ouvrés à 9 h 30 »"
+      }
+    },
+    {
+      "id": "7d38ccfc-d8a8-4d5c-811e-aa2063236292",
+      "name": "Note : recevoir et vérifier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 640,
+        "height": 540,
+        "content": "## 1. Recevoir et vérifier\nLes deux entrées sont ramenées au même format, pour que la suite soit identique.\nSans nom ou sans e-mail valide, la demande est écartée."
+      }
+    },
+    {
+      "id": "3222e9aa-2a7e-4ac4-b368-fde99df301b1",
+      "name": "Note : enregistrer la fiche",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 330,
+        "content": "## 2. Enregistrer la fiche\nUne seule fiche par adresse e-mail. Une nouvelle demande remet les relances à zéro."
+      }
+    },
+    {
+      "id": "9c00af34-1ba9-4907-bdb6-194fc82cdb7b",
+      "name": "Note : demande refusée",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        330
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 340,
+        "content": "## Demande refusée\nL’outil de publicité reçoit une erreur 400. Rien n’est enregistré et l’équipe n’est pas prévenue."
+      }
+    },
+    {
+      "id": "4ca9a638-88de-44fe-a07e-54db966c62de",
+      "name": "Note : répondre et prévenir",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 440,
+        "height": 710,
+        "content": "## 3. Répondre et prévenir\nSeule une publicité attend une réponse technique. Un e-mail raté est noté dans `journal_notifications`, sans bloquer le reste."
+      }
+    },
+    {
+      "id": "22261bbf-ed3c-43af-bafa-c6e9ef648059",
+      "name": "Note : relancer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        740
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1120,
+        "height": 340,
+        "content": "## 4. Relancer\nAu moins 2 jours après la demande, puis 3 jours, puis 5 jours. Seulement avec l’accord du prospect.\nSi l’envoi échoue, l’étape n’avance pas : la même relance est retentée le jour ouvré suivant."
+      }
+    },
+    {
+      "id": "07132a70-639b-49a0-9e48-67eb50ca25ce",
+      "name": "Note : attention aux réponses",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        740
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 440,
+        "height": 340,
+        "content": "## Attention : réponses et STOP\nConcerne « Envoyer la relance ».\n\nLe workflow **ne lit pas les réponses**. Dès qu’un prospect répond ou écrit STOP, passez son statut à `repondu` ou `stop` dans la table `contacts`. Sinon, les relances continuent."
+      }
+    }
+  ],
+  "connections": {
+    "Formulaire de contact": {
+      "main": [
+        [
+          {
+            "node": "Normaliser le prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser le prospect": {
+      "main": [
+        [
+          {
+            "node": "E-mail et nom valides ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prospect venu d’une publicité": {
+      "main": [
+        [
+          {
+            "node": "Normaliser le prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "E-mail et nom valides ?": {
+      "main": [
+        [
+          {
+            "node": "Chercher le contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refus web attendu ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher le contact": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer dans le CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer dans le CRM": {
+      "main": [
+        [
+          {
+            "node": "Réponse web attendue ?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alerter l’équipe du prospect",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Accuser réception au prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refus web attendu ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réponse web attendue ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jours ouvrés à 9 h 30": {
+      "main": [
+        [
+          {
+            "node": "Lire les prospects à relancer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les prospects à relancer": {
+      "main": [
+        [
+          {
+            "node": "Envoyer la relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer la relance": {
+      "main": [
+        [
+          {
+            "node": "Relances vraiment envoyées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relances vraiment envoyées": {
+      "main": [
+        [
+          {
+            "node": "Programmer l’étape suivante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionTimeout": 900,
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "1a6ae332-72d9-406b-a6b6-44f90d82a3fb",
+      "name": "Séquence de relance",
+      "nodeIds": [
+        "4ef97046-1053-4b15-87ac-2313b5ce494f",
+        "379c3438-f081-40f7-bebf-2c72970b0ca6",
+        "60406504-f4dd-47fe-885a-fbe94a97743c",
+        "24ba2ba2-54c8-4520-90df-325406585454"
+      ],
+      "description": "Relance les prospects arrivés à échéance puis programme l’étape suivante si l’envoi a réussi"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

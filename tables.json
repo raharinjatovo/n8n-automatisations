@@ -1,0 +1,562 @@
+[
+  {
+    "id": "VPyqvFNekYYKfhvP",
+    "name": "base_connaissances",
+    "columns": [
+      {
+        "name": "sujet",
+        "type": "string"
+      },
+      {
+        "name": "contenu",
+        "type": "string"
+      },
+      {
+        "name": "actif",
+        "type": "boolean"
+      }
+    ]
+  },
+  {
+    "id": "R5sB1H3g64CyHIZb",
+    "name": "commandes",
+    "columns": [
+      {
+        "name": "reference",
+        "type": "string"
+      },
+      {
+        "name": "client",
+        "type": "string"
+      },
+      {
+        "name": "email",
+        "type": "string"
+      },
+      {
+        "name": "lignes",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "detail",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "Jxl17QqS62excnp3",
+    "name": "contacts",
+    "columns": [
+      {
+        "name": "email",
+        "type": "string"
+      },
+      {
+        "name": "nom",
+        "type": "string"
+      },
+      {
+        "name": "telephone",
+        "type": "string"
+      },
+      {
+        "name": "entreprise",
+        "type": "string"
+      },
+      {
+        "name": "source",
+        "type": "string"
+      },
+      {
+        "name": "besoin",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "consentement",
+        "type": "boolean"
+      },
+      {
+        "name": "etape_relance",
+        "type": "number"
+      },
+      {
+        "name": "prochaine_relance",
+        "type": "date"
+      }
+    ]
+  },
+  {
+    "id": "tcILOEnFOY5NmHBV",
+    "name": "contenus",
+    "columns": [
+      {
+        "name": "reference",
+        "type": "string"
+      },
+      {
+        "name": "idee",
+        "type": "string"
+      },
+      {
+        "name": "titre",
+        "type": "string"
+      },
+      {
+        "name": "texte",
+        "type": "string"
+      },
+      {
+        "name": "script_video",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "lien",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "QqEbrEgAC1WKNo50",
+    "name": "conversations",
+    "columns": [
+      {
+        "name": "message_id",
+        "type": "string"
+      },
+      {
+        "name": "canal",
+        "type": "string"
+      },
+      {
+        "name": "contact_id",
+        "type": "string"
+      },
+      {
+        "name": "nom",
+        "type": "string"
+      },
+      {
+        "name": "question",
+        "type": "string"
+      },
+      {
+        "name": "reponse",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "motif",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "ozSnxv5rqGU31bjM",
+    "name": "creances",
+    "columns": [
+      {
+        "name": "numero",
+        "type": "string"
+      },
+      {
+        "name": "type",
+        "type": "string"
+      },
+      {
+        "name": "client",
+        "type": "string"
+      },
+      {
+        "name": "email",
+        "type": "string"
+      },
+      {
+        "name": "montant",
+        "type": "number"
+      },
+      {
+        "name": "echeance",
+        "type": "date"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "niveau_relance",
+        "type": "number"
+      },
+      {
+        "name": "derniere_relance",
+        "type": "date"
+      }
+    ]
+  },
+  {
+    "id": "pZ4gXdK6g5RqQlOg",
+    "name": "depenses_pub",
+    "columns": [
+      {
+        "name": "jour",
+        "type": "date"
+      },
+      {
+        "name": "canal",
+        "type": "string"
+      },
+      {
+        "name": "depense",
+        "type": "number"
+      },
+      {
+        "name": "clics",
+        "type": "number"
+      },
+      {
+        "name": "prospects",
+        "type": "number"
+      }
+    ]
+  },
+  {
+    "id": "oLhZOEspATMwzQpO",
+    "name": "documents",
+    "columns": [
+      {
+        "name": "fichier",
+        "type": "string"
+      },
+      {
+        "name": "type_document",
+        "type": "string"
+      },
+      {
+        "name": "dossier",
+        "type": "string"
+      },
+      {
+        "name": "emetteur",
+        "type": "string"
+      },
+      {
+        "name": "date_document",
+        "type": "string"
+      },
+      {
+        "name": "resume",
+        "type": "string"
+      },
+      {
+        "name": "donnees",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "lien",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "zwZOVQzY7VKWWR2g",
+    "name": "emails_tries",
+    "columns": [
+      {
+        "name": "message_id",
+        "type": "string"
+      },
+      {
+        "name": "expediteur",
+        "type": "string"
+      },
+      {
+        "name": "sujet",
+        "type": "string"
+      },
+      {
+        "name": "categorie",
+        "type": "string"
+      },
+      {
+        "name": "brouillon",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "oH0YPRnbfLqnNFFK",
+    "name": "factures",
+    "columns": [
+      {
+        "name": "cle_unique",
+        "type": "string"
+      },
+      {
+        "name": "fournisseur",
+        "type": "string"
+      },
+      {
+        "name": "siren",
+        "type": "string"
+      },
+      {
+        "name": "numero",
+        "type": "string"
+      },
+      {
+        "name": "date_facture",
+        "type": "string"
+      },
+      {
+        "name": "date_echeance",
+        "type": "string"
+      },
+      {
+        "name": "montant_ht",
+        "type": "number"
+      },
+      {
+        "name": "montant_tva",
+        "type": "number"
+      },
+      {
+        "name": "montant_ttc",
+        "type": "number"
+      },
+      {
+        "name": "devise",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "motif",
+        "type": "string"
+      },
+      {
+        "name": "fichier",
+        "type": "string"
+      },
+      {
+        "name": "expediteur",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "OMfpc6HXUdZXlwkt",
+    "name": "journal_erreurs",
+    "columns": [
+      {
+        "name": "workflow_id",
+        "type": "string"
+      },
+      {
+        "name": "workflow_nom",
+        "type": "string"
+      },
+      {
+        "name": "execution_id",
+        "type": "string"
+      },
+      {
+        "name": "execution_url",
+        "type": "string"
+      },
+      {
+        "name": "noeud",
+        "type": "string"
+      },
+      {
+        "name": "message",
+        "type": "string"
+      },
+      {
+        "name": "type_erreur",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "VHW7injBuaBjpMpI",
+    "name": "journal_notifications",
+    "columns": [
+      {
+        "name": "destinataire",
+        "type": "string"
+      },
+      {
+        "name": "sujet",
+        "type": "string"
+      },
+      {
+        "name": "contenu",
+        "type": "string"
+      },
+      {
+        "name": "origine",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "erreur",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "mvMz2OnONeQdM3Yz",
+    "name": "rendez_vous",
+    "columns": [
+      {
+        "name": "creneau",
+        "type": "string"
+      },
+      {
+        "name": "debut",
+        "type": "date"
+      },
+      {
+        "name": "nom",
+        "type": "string"
+      },
+      {
+        "name": "email",
+        "type": "string"
+      },
+      {
+        "name": "telephone",
+        "type": "string"
+      },
+      {
+        "name": "motif",
+        "type": "string"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      },
+      {
+        "name": "rappel_envoye",
+        "type": "boolean"
+      }
+    ]
+  },
+  {
+    "id": "B7K08A1VhbdsgZLX",
+    "name": "stock",
+    "columns": [
+      {
+        "name": "sku",
+        "type": "string"
+      },
+      {
+        "name": "designation",
+        "type": "string"
+      },
+      {
+        "name": "quantite",
+        "type": "number"
+      },
+      {
+        "name": "seuil_alerte",
+        "type": "number"
+      }
+    ]
+  },
+  {
+    "id": "CVK4Aif68dYIekDs",
+    "name": "taches",
+    "columns": [
+      {
+        "name": "titre",
+        "type": "string"
+      },
+      {
+        "name": "detail",
+        "type": "string"
+      },
+      {
+        "name": "reference",
+        "type": "string"
+      },
+      {
+        "name": "origine",
+        "type": "string"
+      },
+      {
+        "name": "echeance",
+        "type": "date"
+      },
+      {
+        "name": "statut",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "id": "X62in3zPubjQyB1o",
+    "name": "ventes",
+    "columns": [
+      {
+        "name": "reference",
+        "type": "string"
+      },
+      {
+        "name": "client",
+        "type": "string"
+      },
+      {
+        "name": "email",
+        "type": "string"
+      },
+      {
+        "name": "produit",
+        "type": "string"
+      },
+      {
+        "name": "montant",
+        "type": "number"
+      },
+      {
+        "name": "canal",
+        "type": "string"
+      },
+      {
+        "name": "date_vente",
+        "type": "date"
+      }
+    ]
+  }
+]

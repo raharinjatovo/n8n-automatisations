@@ -1,0 +1,633 @@
+{
+  "id": "IrB071XfYG7nQPoA",
+  "name": "12. Surveiller et réparer les workflows",
+  "description": "Note chaque échec des autres workflows, relance une fois les pannes passagères et alerte l'équipe pour le reste. But : qu'aucune panne ne passe inaperçue. Dépend de Notify et de la clé API n8n.",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2114d8a1-b485-48dd-8cec-ef8a9dbc995c",
+      "name": "Un workflow échoue",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "OMfpc6HXUdZXlwkt",
+          "cachedResultName": "journal_erreurs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "workflow_id": "={{ $json.workflow?.id ?? \"\" }}",
+            "workflow_nom": "={{ $json.workflow?.name ?? \"Inconnu\" }}",
+            "execution_id": "={{ $json.execution?.id ?? \"\" }}",
+            "execution_url": "={{ $json.execution?.url ?? \"\" }}",
+            "noeud": "={{ $json.execution?.lastNodeExecuted ?? \"Déclencheur\" }}",
+            "message": "={{ ($json.execution?.error?.message ?? $json.trigger?.error?.message ?? \"Erreur sans message\").slice(0, 1000) }}",
+            "type_erreur": "={{ /timed? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up|rate limit|too many requests|\\b(429|502|503|504)\\b|temporarily|overloaded/i.test($json.execution?.error?.message ?? \"\") ? \"passagere\" : \"a_corriger\" }}",
+            "statut": "a_traiter"
+          }
+        },
+        "options": {}
+      },
+      "id": "8b6a8758-b592-494a-8cd8-943d65fb85b1",
+      "name": "Noter l’erreur",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        160
+      ],
+      "notes": "type_erreur est choisi d’après le message : timeout, connexion coupée, 429, 502, 503, 504 ou surcharge = passagere. Tout le reste = a_corriger."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.type_erreur }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "passagere"
+            },
+            {
+              "leftValue": "={{ $json.execution_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "leftValue": "={{ $(\"Un workflow échoue\").item.json.execution?.retryOf ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0d5d0afe-e837-4e87-900e-df55a0048cd0",
+      "name": "Panne passagère à relancer ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        160
+      ],
+      "notes": "Trois conditions : panne passagère, exécution enregistrée, et pas déjà une relance (retryOf vide). La dernière évite une boucle sans fin."
+    },
+    {
+      "parameters": {
+        "unit": "minutes"
+      },
+      "id": "559eab12-b5a5-4c5d-9fa3-bcbb8c5d83dc",
+      "name": "Attendre 5 minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        160
+      ],
+      "webhookId": "bb510ca2-3ac0-4f4e-8d7a-b9e23d1b2763"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:5678/api/v1/executions/{{ $(\"Noter l’erreur\").item.json.execution_id }}/retry",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"loadWorkflow\": true}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1f24d85a-5ed5-4a8e-a200-56639a1b979c",
+      "name": "Relancer l’exécution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        928,
+        160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "Why HTTP: nœud n8n envisagé — il ne propose pas la relance d’une exécution"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.retryOf ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "44398715-c6ba-457b-a1e5-a772430428bc",
+      "name": "Relance acceptée ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        160
+      ],
+      "notes": "Vérifie seulement que n8n a accepté la relance. Si celle-ci échoue à son tour, ce workflow est lancé de nouveau et alerte l’équipe."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "OMfpc6HXUdZXlwkt",
+          "cachedResultName": "journal_erreurs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $(\"Noter l’erreur\").item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "relancee"
+          }
+        },
+        "options": {}
+      },
+      "id": "db629e29-a307-46ce-b992-f777be4798c4",
+      "name": "Marquer comme relancée",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1376,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YrE2jCnSqsaYcGqp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sujet": "=[n8n] Échec : {{ $(\"Noter l’erreur\").item.json.workflow_nom }}",
+            "texte": "=Le workflow « {{ $(\"Noter l’erreur\").item.json.workflow_nom }} » a échoué.\n\nÉtape : {{ $(\"Noter l’erreur\").item.json.noeud }}\nErreur : {{ $(\"Noter l’erreur\").item.json.message }}\nNature : {{ $(\"Noter l’erreur\").item.json.type_erreur === \"passagere\" ? \"panne passagère, la relance automatique n’a pas suffi\" : \"à corriger\" }}\n\nVoir l’exécution : {{ $(\"Noter l’erreur\").item.json.execution_url }}",
+            "origine": "Surveillance"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "destinataire",
+              "displayName": "destinataire",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sujet",
+              "displayName": "sujet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "texte",
+              "displayName": "texte",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "origine",
+              "displayName": "origine",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "19580224-0d0a-414b-bab1-a0e628ada836",
+      "name": "Alerter l’équipe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1152,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "399ebf3d-9eae-49ae-8585-5df16a77b2a5",
+      "name": "Chaque matin à 8 h 30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "OMfpc6HXUdZXlwkt",
+          "cachedResultName": "journal_erreurs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "statut",
+              "keyValue": "a_traiter"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "7a37c762-8e52-4bf8-bfe0-19e7a40f5f92",
+      "name": "Lire les erreurs non traitées",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YrE2jCnSqsaYcGqp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sujet": "=[n8n] {{ $(\"Lire les erreurs non traitées\").all().length }} erreur(s) à traiter",
+            "texte": "=Erreurs encore ouvertes :\n\n{{ $(\"Lire les erreurs non traitées\").all().map(i => \"- \" + i.json.workflow_nom + \" / \" + i.json.noeud + \" : \" + i.json.message).join(\"\\n\") }}\n\nPassez leur statut à « corrigee » dans la table journal_erreurs une fois réglées.",
+            "origine": "Surveillance"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "destinataire",
+              "displayName": "destinataire",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sujet",
+              "displayName": "sujet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "texte",
+              "displayName": "texte",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "origine",
+              "displayName": "origine",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c85b421c-5144-44aa-a402-0ec9355b7a89",
+      "name": "Envoyer le récapitulatif",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        560
+      ],
+      "executeOnce": true,
+      "notes": "Exécuté une seule fois (réglage « Execute Once ») : un e-mail pour toutes les erreurs, et non un par erreur."
+    },
+    {
+      "id": "9fde49bc-74c0-423c-afa3-a0ab50361645",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 1000,
+        "content": "## 12. Surveiller et réparer les workflows\n\n### Comment ça marche\nCe workflow évite qu’une panne passe inaperçue. n8n le lance quand l’un des workflows 01 à 11 échoue.\n\n1. L’échec est noté dans la table `journal_erreurs`.\n2. Une **panne passagère** (réseau, délai dépassé, service surchargé) est relancée une seule fois, après 5 minutes.\n3. Toute autre panne, ou une relance refusée, déclenche un e-mail à l’équipe avec le lien vers l’exécution.\n4. Chaque matin à 8 h 30 (heure de Paris), l’équipe reçoit la liste des erreurs encore ouvertes.\n\nLes essais lancés à la main dans l’éditeur ne sont pas surveillés.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail ».\n2. Créez une clé API dans n8n (Paramètres, puis API n8n) et choisissez-la dans « Relancer l’exécution ».\n3. Retirez les lignes d’essai de `journal_erreurs`.\n4. Publiez ce workflow **avant** les workflows 01 à 11.\n\n### Statuts dans la table `journal_erreurs`\n- `a_traiter` : à regarder\n- `relancee` : relance acceptée par n8n\n- `corrigee` : à mettre à la main quand c’est réglé\n\n### Personnaliser\n- Pannes jugées passagères : « Noter l’erreur »\n- Délai avant relance : « Attendre 5 minutes »\n- Nouveau workflow à surveiller : choisissez ce workflow dans ses paramètres, champ « Error Workflow »"
+      }
+    },
+    {
+      "id": "126937d3-039b-4c6d-a08d-0d7c80e0c134",
+      "name": "Note : noter la panne",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 640,
+        "height": 360,
+        "content": "## 1. Noter la panne\nL’erreur est écrite avant tout le reste, pour garder une trace même si l’alerte échoue."
+      }
+    },
+    {
+      "id": "b90af413-ce3c-4e20-b5ed-7475c6091be7",
+      "name": "Note : relancer une fois",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 360,
+        "content": "## 2. Relancer une fois\nUne exécution déjà relancée ne l’est pas une deuxième fois : si elle échoue encore, l’équipe est prévenue."
+      }
+    },
+    {
+      "id": "4e4354a8-2963-4e5d-a86c-8967d88fbc6e",
+      "name": "Note : alerter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 340,
+        "content": "## 3. Alerter l’équipe\nPour une panne à corriger, une relance refusée ou une relance qui a échoué."
+      }
+    },
+    {
+      "id": "45e9a0aa-fdb3-4947-8d37-a105b0c813e1",
+      "name": "Note : rappeler chaque matin",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        380
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 640,
+        "height": 360,
+        "content": "## 4. Rappeler chaque matin\nUne erreur revient dans la liste tant que son statut est `a_traiter`. Sans erreur ouverte, aucun e-mail ne part."
+      }
+    },
+    {
+      "id": "4dafd8c0-2d2d-4452-86f1-1a29ba6e33d7",
+      "name": "Note : attention aux e-mails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        740
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 900,
+        "height": 240,
+        "content": "## Attention : les alertes passent par l’e-mail\nConcerne « Alerter l’équipe » et « Envoyer le récapitulatif ».\n\nSi l’accès SMTP est en panne, **personne n’est prévenu**. L’erreur reste dans `journal_erreurs` et l’e-mail raté dans `journal_notifications`. Consultez ces deux tables de temps en temps."
+      }
+    }
+  ],
+  "connections": {
+    "Un workflow échoue": {
+      "main": [
+        [
+          {
+            "node": "Noter l’erreur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter l’erreur": {
+      "main": [
+        [
+          {
+            "node": "Panne passagère à relancer ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Panne passagère à relancer ?": {
+      "main": [
+        [
+          {
+            "node": "Attendre 5 minutes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerter l’équipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Relancer l’exécution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relancer l’exécution": {
+      "main": [
+        [
+          {
+            "node": "Relance acceptée ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerter l’équipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relance acceptée ?": {
+      "main": [
+        [
+          {
+            "node": "Marquer comme relancée",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerter l’équipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chaque matin à 8 h 30": {
+      "main": [
+        [
+          {
+            "node": "Lire les erreurs non traitées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les erreurs non traitées": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le récapitulatif",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "4d1a1068-e098-4a05-a9af-8e392f7ebed8",
+      "name": "Récapitulatif du matin",
+      "nodeIds": [
+        "7a37c762-8e52-4bf8-bfe0-19e7a40f5f92",
+        "c85b421c-5144-44aa-a402-0ec9355b7a89"
+      ],
+      "description": "Rappelle chaque matin à l’équipe les erreurs encore ouvertes"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

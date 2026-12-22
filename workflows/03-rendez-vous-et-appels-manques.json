@@ -1,0 +1,1217 @@
+{
+  "id": "pnLgJLwob1Wke3Cj",
+  "name": "03. Rendez-vous 24 h/24 et appels manqués",
+  "description": "Prend les rendez-vous en ligne en contrôlant les créneaux, crée une tâche et envoie un SMS après un appel manqué, et rappelle chaque rendez-vous dans les 24 h. But : ne perdre aucun client hors horaires. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "0a81762a-ff92-4e44-b026-18ab3237150d",
+      "name": "Demande de rendez-vous",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "formTitle": "Prendre rendez-vous",
+        "formDescription": "Du lundi au vendredi, heure de Paris.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nom",
+              "fieldName": "nom",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "E-mail",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Téléphone",
+              "fieldName": "telephone",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Date",
+              "fieldName": "date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Heure",
+              "fieldName": "heure",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "09:00"
+                  },
+                  {
+                    "option": "10:00"
+                  },
+                  {
+                    "option": "11:00"
+                  },
+                  {
+                    "option": "14:00"
+                  },
+                  {
+                    "option": "15:00"
+                  },
+                  {
+                    "option": "16:00"
+                  },
+                  {
+                    "option": "17:00"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Motif",
+              "fieldName": "motif",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "ignoreBots": true,
+          "path": "rendez-vous"
+        }
+      },
+      "webhookId": "672909b2-5465-4370-a470-15acafbec4fb"
+    },
+    {
+      "id": "47dee201-e2f8-403d-9944-4ce652473886",
+      "name": "Lire les rendez-vous du jour",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "mvMz2OnONeQdM3Yz",
+          "cachedResultName": "rendez_vous"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "creneau",
+              "condition": "like",
+              "keyValue": "={{ $json.date }}%"
+            },
+            {
+              "keyName": "statut",
+              "condition": "eq",
+              "keyValue": "confirme"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "notes": "Continue même si la journée est vide (réglage « Always Output Data »). Sans ce réglage, le premier rendez-vous d’une journée serait impossible."
+    },
+    {
+      "id": "2d26fda6-08bd-47ed-b845-8ee3f199c40b",
+      "name": "Comparer aux créneaux pris",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "creneau",
+              "type": "string",
+              "value": "={{ $(\"Demande de rendez-vous\").first().json.date + \" \" + $(\"Demande de rendez-vous\").first().json.heure }}"
+            },
+            {
+              "id": "r2",
+              "name": "debut",
+              "type": "string",
+              "value": "={{ DateTime.fromISO($(\"Demande de rendez-vous\").first().json.date + \"T\" + $(\"Demande de rendez-vous\").first().json.heure, { zone: \"Europe/Paris\" }).toISO() ?? \"\" }}"
+            },
+            {
+              "id": "r3",
+              "name": "ouvert",
+              "type": "boolean",
+              "value": "={{ DateTime.fromISO($(\"Demande de rendez-vous\").first().json.date + \"T\" + $(\"Demande de rendez-vous\").first().json.heure, { zone: \"Europe/Paris\" }) > $now.plus(2, \"hours\") && DateTime.fromISO($(\"Demande de rendez-vous\").first().json.date) < $now.plus(90, \"days\") && DateTime.fromISO($(\"Demande de rendez-vous\").first().json.date).weekday <= 5 }}"
+            },
+            {
+              "id": "r4",
+              "name": "pris",
+              "type": "boolean",
+              "value": "={{ $(\"Lire les rendez-vous du jour\").all().some(i => i.json.creneau === $(\"Demande de rendez-vous\").first().json.date + \" \" + $(\"Demande de rendez-vous\").first().json.heure) }}"
+            },
+            {
+              "id": "r5",
+              "name": "libres",
+              "type": "string",
+              "value": "={{ [\"09:00\",\"10:00\",\"11:00\",\"14:00\",\"15:00\",\"16:00\",\"17:00\"].filter(h => !$(\"Lire les rendez-vous du jour\").all().some(i => i.json.creneau === $(\"Demande de rendez-vous\").first().json.date + \" \" + h)).join(\", \") }}"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "notes": "ouvert = jour et délai acceptés. pris = créneau déjà réservé. libres = heures encore proposées ce jour-là. La liste d’heures doit rester la même que dans le formulaire."
+    },
+    {
+      "id": "24144efa-c85c-4e60-9a1c-3c4fc7cbf8b9",
+      "name": "Créneau disponible ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ouvert && !$json.pris }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7446a030-d640-443b-b17c-8428770f4765",
+      "name": "Réserver dans l’agenda",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "mvMz2OnONeQdM3Yz",
+          "cachedResultName": "rendez_vous"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "creneau": "={{ $json.creneau }}",
+            "debut": "={{ $json.debut }}",
+            "nom": "={{ $(\"Demande de rendez-vous\").first().json.nom }}",
+            "email": "={{ $(\"Demande de rendez-vous\").first().json.email.trim().toLowerCase() }}",
+            "telephone": "={{ $(\"Demande de rendez-vous\").first().json.telephone ?? \"\" }}",
+            "motif": "={{ $(\"Demande de rendez-vous\").first().json.motif ?? \"\" }}",
+            "statut": "confirme",
+            "rappel_envoye": false
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cb3b4d1a-7ce0-4ace-be44-76b4d1fd12fb",
+      "name": "Copier dans Google Agenda (facultatif)",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1168,
+        160
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "start": "={{ $(\"Réserver dans l’agenda\").item.json.debut }}",
+        "end": "={{ DateTime.fromISO($(\"Réserver dans l’agenda\").item.json.debut).plus(1, \"hour\").toISO() }}",
+        "additionalFields": {
+          "summary": "=RDV {{ $(\"Réserver dans l’agenda\").item.json.nom }}",
+          "description": "={{ $(\"Réserver dans l’agenda\").item.json.motif }}"
+        }
+      },
+      "disabled": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ef384775-5d78-4d7c-a2d1-ab0e903fcd19",
+      "name": "Confirmer au client",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1392,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "={{ $(\"Réserver dans l’agenda\").item.json.email }}",
+            "sujet": "Votre rendez-vous est confirmé",
+            "texte": "=Bonjour {{ $(\"Réserver dans l’agenda\").item.json.nom }},\n\nVotre rendez-vous est confirmé le {{ DateTime.fromISO($(\"Comparer aux créneaux pris\").first().json.debut).setZone(\"Europe/Paris\").setLocale(\"fr\").toFormat(\"cccc d LLLL yyyy à HH:mm\") }} (heure de Paris).\n\nVous recevrez un rappel la veille. Pour annuler, répondez à ce message.\n\nÀ bientôt.",
+            "origine": "Rendez-vous"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "c7742e8a-f1c5-41d0-943c-53d68360f8ba",
+      "name": "Prévenir l’équipe du rendez-vous",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1616,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Nouveau rendez-vous : {{ $(\"Réserver dans l’agenda\").item.json.creneau }}",
+            "texte": "=Nom : {{ $(\"Réserver dans l’agenda\").item.json.nom }}\nE-mail : {{ $(\"Réserver dans l’agenda\").item.json.email }}\nTéléphone : {{ $(\"Réserver dans l’agenda\").item.json.telephone || \"non indiqué\" }}\nMotif : {{ $(\"Réserver dans l’agenda\").item.json.motif || \"non précisé\" }}\nConfirmation envoyée au client : {{ $json.ok ? \"oui\" : \"NON, à prévenir\" }}",
+            "origine": "Rendez-vous"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "49331dd0-af70-4d68-9741-d3bfcfed728a",
+      "name": "Page de confirmation",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        1840,
+        160
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Rendez-vous confirmé",
+        "completionMessage": "=Nous vous attendons le {{ $(\"Réserver dans l’agenda\").first().json.creneau }} (heure de Paris).",
+        "options": {}
+      },
+      "webhookId": "5112e697-a8b0-4894-a4da-fb79ae09eed7"
+    },
+    {
+      "id": "1ac4e1b6-303b-45bc-9dca-e92d3fdbec2d",
+      "name": "Page créneau indisponible",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        944,
+        540
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Ce créneau n’est pas disponible",
+        "completionMessage": "={{ $json.ouvert ? ($json.libres ? \"Heures encore libres ce jour-là : \" + $json.libres + \".\" : \"Cette journée est complète.\") : \"Choisissez un jour du lundi au vendredi, au moins 2 heures à l’avance et dans les 90 jours.\" }} Rechargez la page pour choisir un autre créneau.",
+        "options": {}
+      },
+      "webhookId": "82ad357f-4616-43ae-a96c-05c4936c28ea"
+    },
+    {
+      "id": "e8e823ad-bdd1-4848-98d1-cbc76da2eec1",
+      "name": "Appel manqué",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        940
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "appel-manque",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a57713e1-871f-49ef-a162-6e1e0c8f8f74",
+      "notes": "Adresse : POST /webhook/appel-manque\nExemple : {\"telephone\": \"+33612345678\", \"nom\": \"Ana\"}\nLes champs Twilio From et CallerName sont aussi acceptés.\nCette adresse n’a pas de mot de passe : à protéger avant de la rendre publique."
+    },
+    {
+      "id": "ee211321-a442-4733-9fa5-a70b3682cfa2",
+      "name": "Préparer le rappel",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        940
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "telephone",
+              "type": "string",
+              "value": "={{ ($json.body?.telephone ?? $json.body?.From ?? \"\").toString().replace(/[^+\\d]/g, \"\") }}"
+            },
+            {
+              "id": "n2",
+              "name": "nom",
+              "type": "string",
+              "value": "={{ ($json.body?.nom ?? $json.body?.CallerName ?? \"\").toString().slice(0, 120) }}"
+            },
+            {
+              "id": "n3",
+              "name": "lien_reservation",
+              "type": "string",
+              "value": "http://localhost:5678/form/rendez-vous"
+            }
+          ]
+        }
+      },
+      "notes": "À régler : lien_reservation doit être l’adresse https publique du formulaire. Avec une adresse locale, aucun SMS n’est envoyé."
+    },
+    {
+      "id": "d05dc568-0f7d-415d-a402-245309379899",
+      "name": "Numéro valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        940
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ /^\\+?\\d{8,15}$/.test($json.telephone) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "37bb08b9-eb43-47c0-a78f-c6678bfb7510",
+      "name": "Répondre 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        940
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"statut\":\"recu\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "bd331473-7c8a-42be-a7e7-8edc286b365f",
+      "name": "Ignorer si déjà à rappeler",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        940
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "CVK4Aif68dYIekDs",
+          "cachedResultName": "taches"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Préparer le rappel\").first().json.telephone }}"
+            },
+            {
+              "keyName": "origine",
+              "condition": "eq",
+              "keyValue": "appel_manque"
+            },
+            {
+              "keyName": "statut",
+              "condition": "eq",
+              "keyValue": "a_faire"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3dbcf846-bf7d-4d1d-90b2-2f88826cc4f4",
+      "name": "Créer la tâche de rappel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        940
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "CVK4Aif68dYIekDs",
+          "cachedResultName": "taches"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "titre": "=Rappeler {{ $(\"Préparer le rappel\").first().json.nom || $(\"Préparer le rappel\").first().json.telephone }}",
+            "detail": "Appel manqué",
+            "reference": "={{ $(\"Préparer le rappel\").first().json.telephone }}",
+            "origine": "appel_manque",
+            "echeance": "={{ $now.plus(1, \"day\").toISO() }}",
+            "statut": "a_faire"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "50c92b82-81af-4997-9205-b23bd503690b",
+      "name": "Lien public et mobile français ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        940
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Préparer le rappel\").first().json.lien_reservation.startsWith(\"https://\") && /^(\\+33|0033|0)[67]\\d{8}$/.test($(\"Préparer le rappel\").first().json.telephone) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Évite d’envoyer un lien inutilisable, ou un SMS vers un téléphone fixe."
+    },
+    {
+      "id": "7d195b89-592e-49a7-bcaa-11d6eff7be2e",
+      "name": "Envoyer le SMS de réservation",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        940
+      ],
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "<__PLACEHOLDER_VALUE__Numéro Twilio d’envoi (ex. +33...)__>",
+        "to": "={{ $(\"Préparer le rappel\").first().json.telephone.replace(/^(0033|0)/, \"+33\") }}",
+        "message": "=Bonjour, nous avons manqué votre appel. Réservez un créneau ici : {{ $(\"Préparer le rappel\").first().json.lien_reservation }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ff7aa746-0c3c-4922-8b76-ca241cab9745",
+      "name": "Prévenir l’équipe de l’appel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1792,
+        1036
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Appel manqué : {{ $(\"Préparer le rappel\").first().json.nom || $(\"Préparer le rappel\").first().json.telephone }}",
+            "texte": "=Numéro à rappeler : {{ $(\"Préparer le rappel\").first().json.telephone }}\nSMS de réservation envoyé : {{ $json.sid ? \"oui\" : \"non\" }}\n\nUne tâche a été créée dans la table « taches ».",
+            "origine": "Rendez-vous"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "notes": "SMS envoyé = oui seulement si Twilio a renvoyé un identifiant (sid)."
+    },
+    {
+      "id": "1afbfc8b-42e2-47ed-a243-7df098b69551",
+      "name": "Répondre 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        1132
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"validation_error\",\"message\":\"Le champ telephone est obligatoire.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "f346bd11-4f2e-49c0-a5b7-69b41d5b8c9a",
+      "name": "Toutes les heures",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        1540
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8d184d5f-3ce3-4c2b-8c0c-d06154da282a",
+      "name": "Lire les rendez-vous des 24 h",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        1540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "mvMz2OnONeQdM3Yz",
+          "cachedResultName": "rendez_vous"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "statut",
+              "condition": "eq",
+              "keyValue": "confirme"
+            },
+            {
+              "keyName": "rappel_envoye",
+              "condition": "isFalse"
+            },
+            {
+              "keyName": "debut",
+              "condition": "gt",
+              "keyValue": "={{ $now.toISO() }}"
+            },
+            {
+              "keyName": "debut",
+              "condition": "lte",
+              "keyValue": "={{ $now.plus(24, \"hours\").toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "74cdfd8f-e853-46d0-8b3b-dce782abae5b",
+      "name": "Envoyer le rappel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        1540
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "={{ $json.email }}",
+            "sujet": "Rappel de votre rendez-vous",
+            "texte": "=Bonjour {{ $json.nom }},\n\nNous vous rappelons votre rendez-vous : {{ $json.creneau }} (heure de Paris).\n\nPour annuler ou déplacer, répondez à ce message.",
+            "origine": "Rendez-vous"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "8330b5f3-bfe1-44dd-a168-9601a5e6c028",
+      "name": "Rappels vraiment envoyés",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        1540
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Notify renvoie ok = false si l’e-mail n’est pas parti. Le rappel n’est alors pas noté comme envoyé."
+    },
+    {
+      "id": "5ed6cbb4-f339-4b1c-9d48-968ab1f769ba",
+      "name": "Noter le rappel envoyé",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        1540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "mvMz2OnONeQdM3Yz",
+          "cachedResultName": "rendez_vous"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Lire les rendez-vous des 24 h\").item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "rappel_envoye": true
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "81a7a119-2579-4273-b3c9-f65974534668",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 1180,
+        "content": "## 03. Rendez-vous 24 h/24 et appels manqués\n\n### Comment ça marche\nCe workflow répond aux clients même hors horaires. Il a trois parties indépendantes.\n\n1. **Réservation** : le client choisit un créneau dans le formulaire. S’il est libre, il est bloqué dans la table `rendez_vous` et confirmé par e-mail. Sinon, la page propose les heures encore libres.\n2. **Appel manqué** : votre téléphonie envoie le numéro. Une tâche de rappel est créée, puis un SMS propose de réserver.\n3. **Rappel** : chaque heure, un e-mail part pour les rendez-vous des prochaines 24 heures.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail » et « 12. Surveiller et réparer les workflows ».\n2. Pour les SMS, connectez Twilio et indiquez le numéro d’envoi. Dans « Préparer le rappel », remplacez `lien_reservation` par l’adresse https publique du formulaire. Tant qu’elle est locale, aucun SMS ne part.\n3. Google Agenda est facultatif : connectez-le, choisissez l’agenda, puis activez le nœud.\n4. Retirez les lignes d’essai de `rendez_vous` et `taches`.\n5. Publiez et réservez un créneau sur `/form/rendez-vous` pour vérifier.\n\n### Personnaliser\n- **Heures proposées** : à changer à deux endroits, « Demande de rendez-vous » et « Comparer aux créneaux pris »\n- Jours, délai minimum (2 h) et maximum (90 jours) : « Comparer aux créneaux pris »"
+      }
+    },
+    {
+      "id": "7230cee6-a469-4357-8983-9bdf4a1fdb8f",
+      "name": "Note : vérifier le créneau",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 360,
+        "content": "## 1. Vérifier le créneau\nDu lundi au vendredi, au moins 2 heures à l’avance et dans les 90 jours.\nUn seul rendez-vous par créneau."
+      }
+    },
+    {
+      "id": "a698e6e3-1946-4f78-8afd-073723d98a3e",
+      "name": "Note : confirmer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1140,
+        "height": 360,
+        "content": "## 2. Bloquer et confirmer\nLe créneau est bloqué avant les e-mails : un envoi raté n’annule pas le rendez-vous. L’équipe voit alors que le client reste à prévenir."
+      }
+    },
+    {
+      "id": "45434cde-a1cb-4d3a-ad0c-a3fa0398580a",
+      "name": "Note : créneau refusé",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 340,
+        "content": "## Créneau refusé\nLa page explique pourquoi et liste les heures encore libres ce jour-là."
+      }
+    },
+    {
+      "id": "7b2d16a7-9c84-4c4f-a959-a1235663cae3",
+      "name": "Note : attention aux annulations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        360
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 680,
+        "height": 260,
+        "content": "## Attention : annulations\nConcerne « Confirmer au client ».\n\nLe client annule en répondant à l’e-mail, mais le workflow **ne lit pas les réponses**. Passez vous-même le statut à `annule` dans la table `rendez_vous`. Cela libère le créneau et arrête le rappel."
+      }
+    },
+    {
+      "id": "5a533d5a-6136-4bb5-8f14-48b720347cfe",
+      "name": "Note : appel manqué",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        760
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 2080,
+        "height": 560,
+        "content": "## 3. Traiter un appel manqué\nUn numéro qui rappelle plusieurs fois ne crée qu’une tâche, tant qu’elle est `a_faire`.\nLe SMS ne part que vers un mobile français. L’équipe est prévenue dans tous les cas."
+      }
+    },
+    {
+      "id": "7c113f35-ab87-43f2-a6e0-e32c6c95fe55",
+      "name": "Note : rappeler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        1360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1120,
+        "height": 360,
+        "content": "## 4. Rappeler le rendez-vous\nUn seul rappel par rendez-vous.\nSi l’e-mail échoue, un nouvel essai a lieu à l’heure suivante."
+      }
+    }
+  ],
+  "connections": {
+    "Demande de rendez-vous": {
+      "main": [
+        [
+          {
+            "node": "Lire les rendez-vous du jour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les rendez-vous du jour": {
+      "main": [
+        [
+          {
+            "node": "Comparer aux créneaux pris",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparer aux créneaux pris": {
+      "main": [
+        [
+          {
+            "node": "Créneau disponible ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créneau disponible ?": {
+      "main": [
+        [
+          {
+            "node": "Réserver dans l’agenda",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page créneau indisponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réserver dans l’agenda": {
+      "main": [
+        [
+          {
+            "node": "Copier dans Google Agenda (facultatif)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copier dans Google Agenda (facultatif)": {
+      "main": [
+        [
+          {
+            "node": "Confirmer au client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmer au client": {
+      "main": [
+        [
+          {
+            "node": "Prévenir l’équipe du rendez-vous",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prévenir l’équipe du rendez-vous": {
+      "main": [
+        [
+          {
+            "node": "Page de confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appel manqué": {
+      "main": [
+        [
+          {
+            "node": "Préparer le rappel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer le rappel": {
+      "main": [
+        [
+          {
+            "node": "Numéro valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Numéro valide ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Répondre 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Répondre 200": {
+      "main": [
+        [
+          {
+            "node": "Ignorer si déjà à rappeler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ignorer si déjà à rappeler": {
+      "main": [
+        [
+          {
+            "node": "Créer la tâche de rappel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer la tâche de rappel": {
+      "main": [
+        [
+          {
+            "node": "Lien public et mobile français ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lien public et mobile français ?": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le SMS de réservation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prévenir l’équipe de l’appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer le SMS de réservation": {
+      "main": [
+        [
+          {
+            "node": "Prévenir l’équipe de l’appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Toutes les heures": {
+      "main": [
+        [
+          {
+            "node": "Lire les rendez-vous des 24 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les rendez-vous des 24 h": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le rappel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer le rappel": {
+      "main": [
+        [
+          {
+            "node": "Rappels vraiment envoyés",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rappels vraiment envoyés": {
+      "main": [
+        [
+          {
+            "node": "Noter le rappel envoyé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "ae8be2ed-d32c-4041-9f17-d10a2363d576",
+      "name": "Réservation confirmée",
+      "nodeIds": [
+        "7446a030-d640-443b-b17c-8428770f4765",
+        "cb3b4d1a-7ce0-4ace-be44-76b4d1fd12fb",
+        "ef384775-5d78-4d7c-a2d1-ab0e903fcd19",
+        "c7742e8a-f1c5-41d0-943c-53d68360f8ba",
+        "49331dd0-af70-4d68-9741-d3bfcfed728a"
+      ],
+      "description": "Bloque le créneau, confirme au client et informe l’équipe"
+    },
+    {
+      "id": "388717ea-1496-4376-a64c-2beea5765ce7",
+      "name": "Rappel de la veille",
+      "nodeIds": [
+        "8d184d5f-3ce3-4c2b-8c0c-d06154da282a",
+        "74cdfd8f-e853-46d0-8b3b-dce782abae5b",
+        "8330b5f3-bfe1-44dd-a168-9601a5e6c028",
+        "5ed6cbb4-f339-4b1c-9d48-968ab1f769ba"
+      ],
+      "description": "Rappelle les rendez-vous des prochaines 24 heures, une seule fois chacun"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

@@ -1,0 +1,414 @@
+{
+  "id": "o2ffAKOHP68QEV4u",
+  "name": "10. Rapports automatiques",
+  "description": "Envoie chaque lundi à 8 h les ventes et la publicité de la semaine passée, par canal, comparées à la semaine d'avant. But : savoir où investir sans préparer de tableau. Lit les ventes du workflow 05. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "edfd0486-b405-44ea-8c97-e99ab6f4c223",
+      "name": "Chaque lundi à 8 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fe5d3c47-1295-4934-baa4-e1c93a6f97bb",
+      "name": "Choisir la semaine",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "fin",
+              "type": "string",
+              "value": "={{ $now.startOf(\"week\").toISO() }}"
+            },
+            {
+              "id": "p2",
+              "name": "debut",
+              "type": "string",
+              "value": "={{ $now.startOf(\"week\").minus({ weeks: 1 }).toISO() }}"
+            },
+            {
+              "id": "p3",
+              "name": "avant",
+              "type": "string",
+              "value": "={{ $now.startOf(\"week\").minus({ weeks: 2 }).toISO() }}"
+            }
+          ]
+        }
+      },
+      "notes": "avant = lundi d’il y a deux semaines. debut = lundi dernier. fin = lundi de cette semaine, exclu. Un lancement un autre jour donne donc aussi la dernière semaine complète."
+    },
+    {
+      "id": "4bbb5544-202b-47a5-b0c7-a364b74393d5",
+      "name": "Lire les ventes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "X62in3zPubjQyB1o",
+          "cachedResultName": "ventes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "date_vente",
+              "condition": "gte",
+              "keyValue": "={{ $json.avant }}"
+            },
+            {
+              "keyName": "date_vente",
+              "condition": "lt",
+              "keyValue": "={{ $json.fin }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "notes": "Continue même sans vente (réglage « Always Output Data »), pour que le rapport parte quand même."
+    },
+    {
+      "id": "2ff39d8c-7932-4963-aa24-264fd0a1a00c",
+      "name": "Lire les dépenses de publicité",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "pZ4gXdK6g5RqQlOg",
+          "cachedResultName": "depenses_pub"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "jour",
+              "condition": "gte",
+              "keyValue": "={{ $(\"Choisir la semaine\").first().json.debut }}"
+            },
+            {
+              "keyName": "jour",
+              "condition": "lt",
+              "keyValue": "={{ $(\"Choisir la semaine\").first().json.fin }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "88d460ed-099a-46bb-b68e-9500d7a47c61",
+      "name": "Séparer les deux semaines",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        964,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "q1",
+              "name": "semaine",
+              "type": "array",
+              "value": "={{ $(\"Lire les ventes\").all().map(i => i.json).filter(v => v.id && new Date(v.date_vente) >= new Date($(\"Choisir la semaine\").first().json.debut)).map(v => ({ canal: (v.canal || \"non precise\").trim().toLowerCase(), montant: Number(v.montant) || 0 })) }}"
+            },
+            {
+              "id": "q2",
+              "name": "ca_precedent",
+              "type": "number",
+              "value": "={{ $(\"Lire les ventes\").all().map(i => i.json).filter(v => v.id && new Date(v.date_vente) < new Date($(\"Choisir la semaine\").first().json.debut)).reduce((t, v) => t + (Number(v.montant) || 0), 0) }}"
+            },
+            {
+              "id": "q3",
+              "name": "pub",
+              "type": "array",
+              "value": "={{ $(\"Lire les dépenses de publicité\").all().map(i => i.json).filter(d => d.id).map(d => ({ canal: (d.canal || \"non precise\").trim().toLowerCase(), depense: Number(d.depense) || 0, clics: Number(d.clics) || 0, prospects: Number(d.prospects) || 0 })) }}"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "notes": "Les noms de canaux sont mis en minuscules, pour que Facebook et facebook soient comptés ensemble."
+    },
+    {
+      "id": "f706d9c3-2349-46ac-a0c7-e018843cd7f8",
+      "name": "Calculer les totaux",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1188,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "ca",
+              "type": "number",
+              "value": "={{ $json.semaine.reduce((t, v) => t + v.montant, 0) }}"
+            },
+            {
+              "id": "r2",
+              "name": "depense",
+              "type": "number",
+              "value": "={{ $json.pub.reduce((t, d) => t + d.depense, 0) }}"
+            },
+            {
+              "id": "r3",
+              "name": "canaux",
+              "type": "array",
+              "value": "={{ [...new Set([...$json.semaine, ...$json.pub].map(x => x.canal))].map(c => ({ canal: c, ventes: $json.semaine.filter(v => v.canal === c).length, ca: $json.semaine.filter(v => v.canal === c).reduce((t, v) => t + v.montant, 0), depense: $json.pub.filter(d => d.canal === c).reduce((t, d) => t + d.depense, 0), prospects: $json.pub.filter(d => d.canal === c).reduce((t, d) => t + d.prospects, 0) })).sort((a, b) => b.ca - a.ca) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "61d23ac7-49fe-46b5-9f61-2746d75cbdff",
+      "name": "Envoyer le rapport",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1412,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Rapport de la semaine du {{ DateTime.fromISO($(\"Choisir la semaine\").first().json.debut).toFormat(\"dd/MM/yyyy\") }} : {{ $json.ca.toFixed(2).replace(\".\", \",\") }} € de ventes",
+            "texte": "=Ventes : {{ $json.ca.toFixed(2).replace(\".\", \",\") }} € ({{ $json.semaine.length }} vente(s))\nSemaine précédente : {{ $json.ca_precedent.toFixed(2).replace(\".\", \",\") }} €{{ $json.ca_precedent > 0 ? \", évolution \" + ($json.ca >= $json.ca_precedent ? \"+\" : \"\") + (($json.ca - $json.ca_precedent) / $json.ca_precedent * 100).toFixed(0) + \" %\" : \"\" }}\nPublicité : {{ $json.depense.toFixed(2).replace(\".\", \",\") }} €{{ $json.depense > 0 ? \", soit \" + ($json.ca / $json.depense).toFixed(1).replace(\".\", \",\") + \" € de ventes pour 1 € dépensé\" : \"\" }}\n\nPar canal :\n{{ $json.canaux.length ? $json.canaux.map(c => \"- \" + c.canal + \" : \" + c.ventes + \" vente(s), \" + c.ca.toFixed(2).replace(\".\", \",\") + \" € ; publicité \" + c.depense.toFixed(2).replace(\".\", \",\") + \" € ; \" + c.prospects + \" prospect(s)\").join(\"\\n\") : \"Aucune vente ni dépense enregistrée cette semaine. Vérifiez que les données arrivent bien.\" }}",
+            "origine": "Rapport"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "notes": "Destinataire vide = adresse de l’équipe réglée dans Notify."
+    },
+    {
+      "id": "e6577919-653d-47f3-89e7-44f999bd775a",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 860,
+        "content": "## 10. Rapports automatiques\n\n### Comment ça marche\nCe workflow évite de préparer un tableau chaque semaine. Le lundi à 8 h (heure de Paris), l’équipe reçoit par e-mail :\n- le total des ventes de la semaine passée, du lundi au dimanche ;\n- l’évolution par rapport à la semaine d’avant ;\n- la publicité dépensée, et les ventes obtenues pour 1 € ;\n- le détail par canal.\n\nLes ventes viennent de la table `ventes`, remplie par le workflow 05. Les dépenses viennent de `depenses_pub`, à remplir à la main. Aucune IA n’est utilisée : ce sont des calculs simples.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail » et « 12. Surveiller et réparer les workflows ».\n2. Publiez le workflow 05, ou ajoutez les ventes directement dans `ventes`.\n3. Retirez les lignes d’essai de `ventes` et `depenses_pub`, sinon elles fausseront les totaux.\n4. Lancez ce workflow une fois à la main et comparez l’e-mail aux deux tables, puis publiez.\n\n### Personnaliser\n- Jour et heure : « Chaque lundi à 8 h »\n- Texte du rapport : « Envoyer le rapport »\n- Période étudiée : « Choisir la semaine »"
+      }
+    },
+    {
+      "id": "8b08251c-950d-4e2d-ad26-39bcdb72aed7",
+      "name": "Note : rassembler les chiffres",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 360,
+        "content": "## 1. Rassembler les chiffres\nDeux semaines de ventes pour pouvoir comparer, une seule de publicité.\nUne semaine sans données ne bloque pas le rapport."
+      }
+    },
+    {
+      "id": "8e37ad72-4597-4c5a-81ca-d7f6b5852bee",
+      "name": "Note : calculer et envoyer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        900,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 680,
+        "height": 360,
+        "content": "## 2. Calculer et envoyer\nLe rapport part même s’il est vide, avec un message qui invite à vérifier les données. Un silence passerait inaperçu."
+      }
+    },
+    {
+      "id": "2518038a-384f-4f2d-9f1f-7263ac9ccd01",
+      "name": "Note : attention aux dépenses",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        380
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 900,
+        "height": 240,
+        "content": "## Attention : dépenses à saisir avant lundi 8 h\nConcerne « Lire les dépenses de publicité ».\n\nRien n’est importé de Facebook ou de Google. Ajoutez une ligne par jour et par canal dans `depenses_pub`, **avec le même nom de canal que dans `ventes`**. Sinon, le rapport affiche 0 € de publicité ou deux canaux séparés."
+      }
+    }
+  ],
+  "connections": {
+    "Chaque lundi à 8 h": {
+      "main": [
+        [
+          {
+            "node": "Choisir la semaine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choisir la semaine": {
+      "main": [
+        [
+          {
+            "node": "Lire les ventes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les ventes": {
+      "main": [
+        [
+          {
+            "node": "Lire les dépenses de publicité",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les dépenses de publicité": {
+      "main": [
+        [
+          {
+            "node": "Séparer les deux semaines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Séparer les deux semaines": {
+      "main": [
+        [
+          {
+            "node": "Calculer les totaux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer les totaux": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionTimeout": 300,
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "6a3a7ec9-0cd1-40bf-b3e4-4c5d7323f237",
+      "name": "Rassembler les chiffres",
+      "nodeIds": [
+        "fe5d3c47-1295-4934-baa4-e1c93a6f97bb",
+        "4bbb5544-202b-47a5-b0c7-a364b74393d5",
+        "2ff39d8c-7932-4963-aa24-264fd0a1a00c"
+      ],
+      "description": "Lit les ventes et la publicité des semaines utiles"
+    },
+    {
+      "id": "5ce0c73b-d2e6-4d2d-8431-a6a027193f0e",
+      "name": "Calculer et envoyer",
+      "nodeIds": [
+        "88d460ed-099a-46bb-b68e-9500d7a47c61",
+        "f706d9c3-2349-46ac-a0c7-e018843cd7f8",
+        "61d23ac7-49fe-46b5-9f61-2746d75cbdff"
+      ],
+      "description": "Calcule les totaux par canal et envoie le rapport"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

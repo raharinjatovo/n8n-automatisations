@@ -1,0 +1,1206 @@
+{
+  "id": "IUjT1TXhycRzRdbl",
+  "name": "09. Suivre stocks et commandes",
+  "description": "Compare chaque commande reçue au stock, puis crée un bon de travail ou une tâche de réapprovisionnement. But : ne jamais promettre un article absent et garder un stock juste. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "88c42578-9f34-4253-967b-4b1ecc5b01ea",
+      "name": "Commande reçue",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "commande",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "02ec22b9-8e11-4e30-a611-38f8a4fbd8c7",
+      "notes": "Adresse : POST /webhook/commande\nExemple : {\"reference\": \"C-2048\", \"client\": \"Ana\", \"email\": \"ana@exemple.fr\", \"lignes\": [{\"sku\": \"TSHIRT-M\", \"quantite\": 2}]}\nRéponses : 201 confirmée, 202 en attente de stock, 200 déjà reçue, 400 incomplète, 500 à vérifier (ne pas renvoyer).\nCette adresse n’a pas de mot de passe : à protéger avant de la rendre publique."
+    },
+    {
+      "id": "2210fe25-b3de-4d28-a9be-090f330f13df",
+      "name": "Normaliser la commande",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "reference",
+              "type": "string",
+              "value": "={{ ($json.body?.reference ?? \"\").toString().trim() }}"
+            },
+            {
+              "id": "c2",
+              "name": "client",
+              "type": "string",
+              "value": "={{ ($json.body?.client ?? \"\").toString().trim().slice(0, 200) }}"
+            },
+            {
+              "id": "c3",
+              "name": "email",
+              "type": "string",
+              "value": "={{ ($json.body?.email ?? \"\").toString().trim().toLowerCase() }}"
+            },
+            {
+              "id": "c4",
+              "name": "lignes_valides",
+              "type": "boolean",
+              "value": "={{ Array.isArray($json.body?.lignes) && $json.body.lignes.length > 0 && $json.body.lignes.every(l => l?.sku && Number.isInteger(Number(l.quantite)) && Number(l.quantite) > 0) }}"
+            },
+            {
+              "id": "c5",
+              "name": "lignes",
+              "type": "array",
+              "value": "={{ Array.isArray($json.body?.lignes) ? Object.entries($json.body.lignes.reduce((a, l) => ({ ...a, [String(l?.sku ?? \"\").trim()]: (a[String(l?.sku ?? \"\").trim()] ?? 0) + Number(l?.quantite) }), {})).map(([sku, quantite]) => ({ sku, quantite })) : [] }}"
+            }
+          ]
+        }
+      },
+      "notes": "lignes_valides = chaque ligne a un sku et une quantité entière positive. L’e-mail est facultatif et n’est pas vérifié."
+    },
+    {
+      "id": "9efb1a90-9852-4518-acb1-12f7352dbe1d",
+      "name": "Commande complète ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.reference.length > 0 && $json.client.length > 0 && $json.lignes_valides }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d10837a1-ab0c-4c6c-8251-94bd1336ddd1",
+      "name": "Chercher la commande",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "R5sB1H3g64CyHIZb",
+          "cachedResultName": "commandes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Normaliser la commande\").first().json.reference }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "notes": "Continue même si rien n’est trouvé (réglage « Always Output Data ») : c’est le cas normal d’une nouvelle commande."
+    },
+    {
+      "id": "07281133-96af-4030-aba4-18d0c4953896",
+      "name": "Déjà reçue ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.id }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "de1fdfb8-ca16-4612-b419-c6256e945bef",
+      "name": "Répondre déjà reçue",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        928,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ statut: \"deja_recue\", etat: $json.statut }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "d7ffa200-7a73-4dd4-8d7e-c6adfdfc2539",
+      "name": "Inscrire la commande",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "R5sB1H3g64CyHIZb",
+          "cachedResultName": "commandes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "reference": "={{ $(\"Normaliser la commande\").first().json.reference }}",
+            "client": "={{ $(\"Normaliser la commande\").first().json.client }}",
+            "email": "={{ $(\"Normaliser la commande\").first().json.email }}",
+            "lignes": "={{ $(\"Normaliser la commande\").first().json.lignes.map(l => l.quantite + \" x \" + l.sku).join(\", \") }}",
+            "statut": "en_cours",
+            "detail": ""
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ecdff6e8-f4bf-4573-bace-7df901a0462b",
+      "name": "Lire le stock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1408,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "B7K08A1VhbdsgZLX",
+          "cachedResultName": "stock"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5d12b3ae-dece-4173-ada2-b491bf4b3661",
+      "name": "Comparer au stock",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1632,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k1",
+              "name": "lignes",
+              "type": "array",
+              "value": "={{ $(\"Normaliser la commande\").first().json.lignes.map(l => [l, $(\"Lire le stock\").all().map(i => i.json).find(s => s.sku === l.sku)]).map(([l, s]) => ({ stock_id: s?.id ?? 0, sku: l.sku, designation: s?.designation ?? \"article inconnu\", demande: l.quantite, disponible: Number(s?.quantite ?? 0), seuil: Number(s?.seuil_alerte ?? 0) })) }}"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "notes": "stock_id = 0 signale un article inconnu. disponible garde la quantité lue, qui sert de contrôle au moment de sortir le stock."
+    },
+    {
+      "id": "014df94f-1bc1-4e13-9f68-42084ab64870",
+      "name": "Tout est en stock ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1872,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.lignes.every(l => l.stock_id > 0 && l.disponible >= l.demande) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "966ad15d-b810-4e70-a842-21c1aa86464a",
+      "name": "Répondre 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"validation_error\",\"message\":\"Champs obligatoires : reference, client, lignes avec sku et quantite entière positive.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "10c1a450-f52c-4143-a0f2-f6dcd7e584e8",
+      "name": "Une ligne par article",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        2144,
+        160
+      ],
+      "parameters": {
+        "fieldToSplitOut": "lignes",
+        "include": "noOtherFields",
+        "options": {}
+      }
+    },
+    {
+      "id": "38b9bba6-11d6-4512-aada-4ae9bc163cb8",
+      "name": "Sortir du stock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2368,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "B7K08A1VhbdsgZLX",
+          "cachedResultName": "stock"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.stock_id }}"
+            },
+            {
+              "keyName": "quantite",
+              "condition": "eq",
+              "keyValue": "={{ $json.disponible }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "quantite": "={{ $json.disponible - $json.demande }}"
+          }
+        },
+        "options": {}
+      },
+      "notes": "La condition sur la quantité lue évite qu’une commande simultanée fausse le stock.",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ccd1579f-2299-4983-9f6c-41976c0fc9df",
+      "name": "Stock bien mis à jour ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2592,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Sortir du stock\").all().filter(i => i.json.id).length === $(\"Comparer au stock\").first().json.lignes.length }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "notes": "Compte les lignes réellement modifiées. S’il en manque une, le stock a changé entre la lecture et l’écriture."
+    },
+    {
+      "id": "4df4a8ea-7048-4b65-9833-79f0b18ca416",
+      "name": "Mettre la commande en attente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "R5sB1H3g64CyHIZb",
+          "cachedResultName": "commandes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Normaliser la commande\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "rupture",
+            "detail": "={{ $(\"Comparer au stock\").first().json.lignes.filter(l => l.stock_id === 0 || l.disponible < l.demande).map(l => l.sku + \" : demandé \" + l.demande + \", disponible \" + l.disponible).join(\" ; \") }}"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ce0b970c-082a-4fff-baca-86586f5aadc9",
+      "name": "Créer la tâche de réapprovisionnement",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1408,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "CVK4Aif68dYIekDs",
+          "cachedResultName": "taches"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "titre": "=Réapprovisionner pour la commande {{ $(\"Normaliser la commande\").first().json.reference }}",
+            "detail": "={{ $json.detail }}",
+            "reference": "={{ $(\"Normaliser la commande\").first().json.reference }}",
+            "origine": "rupture",
+            "echeance": "={{ $now.plus(1, \"days\").toISO() }}",
+            "statut": "a_faire"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e95e717b-6100-4e58-8481-b3d5968d1646",
+      "name": "Répondre 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1632,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"statut\":\"en_attente_de_stock\"}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "fecc03de-0e85-4208-b99a-963068fc0ca8",
+      "name": "Alerter sur la rupture",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1856,
+        540
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Rupture : commande {{ $(\"Normaliser la commande\").first().json.reference }} en attente",
+            "texte": "=Client : {{ $(\"Normaliser la commande\").first().json.client }} ({{ $(\"Normaliser la commande\").first().json.email || \"sans e-mail\" }})\n\nArticles manquants :\n{{ $(\"Mettre la commande en attente\").first().json.detail }}\n\nRien n’a été retiré du stock.",
+            "origine": "Stocks"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "a9d60f61-30e3-40ac-a5db-f4c187434937",
+      "name": "Créer le bon de travail",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2884,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "CVK4Aif68dYIekDs",
+          "cachedResultName": "taches"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "titre": "=Bon de travail : commande {{ $(\"Normaliser la commande\").first().json.reference }}",
+            "detail": "=Client : {{ $(\"Normaliser la commande\").first().json.client }}. À préparer : {{ $(\"Comparer au stock\").first().json.lignes.map(l => l.demande + \" x \" + l.designation + \" (\" + l.sku + \")\").join(\", \") }}",
+            "reference": "={{ $(\"Normaliser la commande\").first().json.reference }}",
+            "origine": "commande",
+            "echeance": "={{ $now.plus(1, \"days\").toISO() }}",
+            "statut": "a_faire"
+          }
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "de6bfa42-782f-40b9-8487-18feead35d3c",
+      "name": "Confirmer la commande",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3108,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "R5sB1H3g64CyHIZb",
+          "cachedResultName": "commandes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Normaliser la commande\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "confirmee"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cb2798cb-e3a2-4830-a152-143c5a46769a",
+      "name": "Répondre 201",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3332,
+        160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"statut\":\"confirmee\"}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    },
+    {
+      "id": "a42b4275-3285-440f-b45a-2bb48c9b98b6",
+      "name": "Transmettre le bon de travail",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3556,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Commande à préparer : {{ $(\"Normaliser la commande\").first().json.reference }}{{ $(\"Comparer au stock\").first().json.lignes.some(l => l.disponible - l.demande <= l.seuil) ? \" (stock bas)\" : \"\" }}",
+            "texte": "=Client : {{ $(\"Normaliser la commande\").first().json.client }}\n\nÀ préparer :\n{{ $(\"Comparer au stock\").first().json.lignes.map(l => \"- \" + l.demande + \" x \" + l.designation + \" (\" + l.sku + \")\").join(\"\\n\") }}{{ $(\"Comparer au stock\").first().json.lignes.some(l => l.disponible - l.demande <= l.seuil) ? \"\\n\\nÀ recommander, stock bas :\\n\" + $(\"Comparer au stock\").first().json.lignes.filter(l => l.disponible - l.demande <= l.seuil).map(l => \"- \" + l.designation + \" : reste \" + (l.disponible - l.demande)).join(\"\\n\") : \"\" }}",
+            "origine": "Stocks"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "0cc35fa9-a38a-49fb-9299-b6950122e2df",
+      "name": "Marquer à vérifier",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2884,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "R5sB1H3g64CyHIZb",
+          "cachedResultName": "commandes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Normaliser la commande\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "a_verifier",
+            "detail": "Le stock a changé pendant le traitement"
+          }
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f0d7e32b-e4cb-48bc-8558-254c84495472",
+      "name": "Répondre 500",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3108,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"stock_conflict\",\"message\":\"Commande reçue, à vérifier par l’équipe. Ne la renvoyez pas.\"}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    },
+    {
+      "id": "af629af3-561f-452d-b6b0-d9dcfdd5710e",
+      "name": "Déclencher l’alerte",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3332,
+        540
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "=Stock à contrôler : la commande {{ $(\"Normaliser la commande\").first().json.reference }} n’a pas pu être sortie entièrement"
+      },
+      "notes": "Arrête volontairement le workflow en erreur, pour que le workflow 12 note l’échec et prévienne l’équipe."
+    },
+    {
+      "id": "1cb7c3ba-7e8b-47e8-8095-b49ced09cece",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 1060,
+        "content": "## 09. Suivre stocks et commandes\n\n### Comment ça marche\nCe workflow évite de promettre un article absent. Votre boutique envoie chaque commande à n8n, qui la compare à la table `stock`.\n\n- **Tout est disponible** : les quantités sont retirées du stock, un bon de travail est créé dans `taches` et l’équipe le reçoit par e-mail, avec les articles à recommander.\n- **Il manque un article** : la commande attend, rien n’est retiré, et une tâche de réapprovisionnement est créée.\n\nUne commande envoyée deux fois n’est traitée qu’une fois.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail » et « 12. Surveiller et réparer les workflows ».\n2. Retirez les lignes d’essai de `stock`, `commandes` et `taches`.\n3. Remplissez `stock` : une ligne par article, avec un `sku` unique, la quantité et le seuil d’alerte.\n4. Réglez la boutique pour envoyer les commandes en POST sur `/webhook/commande`. Un exemple est dans la note du nœud « Commande reçue ».\n5. Publiez, envoyez une commande d’essai et vérifiez les trois tables.\n\n### Statuts dans la table `commandes`\n- `en_cours` : traitement commencé, non terminé\n- `confirmee` : stock retiré, à préparer\n- `rupture` : en attente d’un article\n- `a_verifier` : stock à contrôler à la main\n\n### Personnaliser\n- Seuil de stock bas : colonne `seuil_alerte` de la table `stock`\n- Texte du bon : « Créer le bon de travail »"
+      }
+    },
+    {
+      "id": "cc2c8ee8-8b2c-403c-b6e7-8255f46bd865",
+      "name": "Note : recevoir et vérifier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 640,
+        "height": 360,
+        "content": "## 1. Recevoir et vérifier\nLa référence, le client et au moins une ligne valide sont obligatoires.\nLes lignes d’un même article sont additionnées."
+      }
+    },
+    {
+      "id": "19d6f907-257a-4016-96a0-df6d7f4faacc",
+      "name": "Note : commande incomplète",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 640,
+        "height": 340,
+        "content": "## Commande incomplète\nLa boutique reçoit une erreur 400. Rien n’est enregistré et l’équipe n’est pas prévenue."
+      }
+    },
+    {
+      "id": "99d39a86-0633-447f-9d31-090bfb8f01bd",
+      "name": "Note : éviter les doublons",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 360,
+        "content": "## 2. Éviter les doublons\nSans ce contrôle, une commande renvoyée sortirait deux fois du stock."
+      }
+    },
+    {
+      "id": "ec708a4a-da94-4e8c-a2e4-6eafb329e729",
+      "name": "Note : commande déjà reçue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 340,
+        "content": "## Commande déjà reçue\nRéponse 200 avec son statut actuel. Rien n’est retraité."
+      }
+    },
+    {
+      "id": "4bdcfa4f-5033-4c29-80cf-8988f47b8e56",
+      "name": "Note : contrôler le stock",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 360,
+        "content": "## 3. Contrôler le stock\nLa commande est inscrite avant tout calcul, pour garder une trace si la suite échoue.\nUn article absent de la table compte comme manquant."
+      }
+    },
+    {
+      "id": "e928f975-d687-4ed0-9581-a45bf490be0c",
+      "name": "Note : article manquant",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 340,
+        "content": "## Article manquant\nToute la commande attend, même si un seul article manque. Pas de livraison partielle."
+      }
+    },
+    {
+      "id": "650fb5f8-35a2-4237-9a62-89bed13f094c",
+      "name": "Note : sortir du stock",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 680,
+        "height": 360,
+        "content": "## 4. Sortir du stock\nLa quantité n’est modifiée que si elle n’a pas changé depuis la lecture. Deux commandes simultanées ne peuvent donc pas vendre le même article."
+      }
+    },
+    {
+      "id": "34ab4caa-db67-4ae0-b93d-268eb33e6442",
+      "name": "Note : préparer la commande",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2820,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 360,
+        "content": "## 5. Préparer la commande\nLa boutique reçoit sa réponse avant l’e-mail : un envoi lent ou raté ne bloque pas la vente."
+      }
+    },
+    {
+      "id": "5c741016-843c-4042-a8cf-a2579acdbeac",
+      "name": "Note : conflit de stock",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2820,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 900,
+        "height": 340,
+        "content": "## Conflit de stock\nLe stock a changé pendant le traitement. La commande est marquée `a_verifier` et le workflow 12 est déclenché."
+      }
+    },
+    {
+      "id": "46ec700d-d5b1-4693-b815-aee1e8c97e8c",
+      "name": "Note : attention aux reprises",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        360
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 680,
+        "height": 340,
+        "content": "## Attention : reprises à la main\nConcerne « Mettre la commande en attente » et « Marquer à vérifier ».\n\nUne commande `rupture` **ne repart pas toute seule** quand le stock revient, et la renvoyer ne change rien. Préparez-la à la main, puis corrigez `stock` et son statut.\n\nPour `a_verifier`, une partie des articles a pu être retirée : comparez `stock` au stock réel."
+      }
+    }
+  ],
+  "connections": {
+    "Commande reçue": {
+      "main": [
+        [
+          {
+            "node": "Normaliser la commande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser la commande": {
+      "main": [
+        [
+          {
+            "node": "Commande complète ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commande complète ?": {
+      "main": [
+        [
+          {
+            "node": "Chercher la commande",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Répondre 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher la commande": {
+      "main": [
+        [
+          {
+            "node": "Déjà reçue ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Déjà reçue ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre déjà reçue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inscrire la commande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inscrire la commande": {
+      "main": [
+        [
+          {
+            "node": "Lire le stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire le stock": {
+      "main": [
+        [
+          {
+            "node": "Comparer au stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparer au stock": {
+      "main": [
+        [
+          {
+            "node": "Tout est en stock ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tout est en stock ?": {
+      "main": [
+        [
+          {
+            "node": "Une ligne par article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mettre la commande en attente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Une ligne par article": {
+      "main": [
+        [
+          {
+            "node": "Sortir du stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sortir du stock": {
+      "main": [
+        [
+          {
+            "node": "Stock bien mis à jour ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stock bien mis à jour ?": {
+      "main": [
+        [
+          {
+            "node": "Créer le bon de travail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marquer à vérifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mettre la commande en attente": {
+      "main": [
+        [
+          {
+            "node": "Créer la tâche de réapprovisionnement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer la tâche de réapprovisionnement": {
+      "main": [
+        [
+          {
+            "node": "Répondre 202",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Répondre 202": {
+      "main": [
+        [
+          {
+            "node": "Alerter sur la rupture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer le bon de travail": {
+      "main": [
+        [
+          {
+            "node": "Confirmer la commande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmer la commande": {
+      "main": [
+        [
+          {
+            "node": "Répondre 201",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Répondre 201": {
+      "main": [
+        [
+          {
+            "node": "Transmettre le bon de travail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marquer à vérifier": {
+      "main": [
+        [
+          {
+            "node": "Répondre 500",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Répondre 500": {
+      "main": [
+        [
+          {
+            "node": "Déclencher l’alerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionTimeout": 300,
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "a8287807-b01d-468e-b998-090b18a23581",
+      "name": "Contrôler le stock",
+      "nodeIds": [
+        "d7ffa200-7a73-4dd4-8d7e-c6adfdfc2539",
+        "ecdff6e8-f4bf-4573-bace-7df901a0462b",
+        "5d12b3ae-dece-4173-ada2-b491bf4b3661"
+      ],
+      "description": "Inscrit la commande et compare chaque article au stock"
+    },
+    {
+      "id": "3bcc27d2-bea6-4d80-90c9-07ad8cf29ca7",
+      "name": "Préparer la commande",
+      "nodeIds": [
+        "a9d60f61-30e3-40ac-a5db-f4c187434937",
+        "de6bfa42-782f-40b9-8487-18feead35d3c",
+        "cb2798cb-e3a2-4830-a152-143c5a46769a",
+        "a42b4275-3285-440f-b45a-2bb48c9b98b6"
+      ],
+      "description": "Crée le bon de travail, confirme et prévient l’équipe"
+    },
+    {
+      "id": "0b250995-e256-42de-85fd-dd7fe4b5abc2",
+      "name": "Article manquant",
+      "nodeIds": [
+        "4df4a8ea-7048-4b65-9833-79f0b18ca416",
+        "ce0b970c-082a-4fff-baca-86586f5aadc9",
+        "e95e717b-6100-4e58-8481-b3d5968d1646",
+        "fecc03de-0e85-4208-b99a-963068fc0ca8"
+      ],
+      "description": "Met la commande en attente et demande un réapprovisionnement"
+    },
+    {
+      "id": "3dd98bae-8590-428e-acb0-8ad86b92eecb",
+      "name": "Conflit de stock",
+      "nodeIds": [
+        "0cc35fa9-a38a-49fb-9299-b6950122e2df",
+        "f0d7e32b-e4cb-48bc-8558-254c84495472",
+        "af629af3-561f-452d-b6b0-d9dcfdd5710e"
+      ],
+      "description": "Signale une commande dont la sortie de stock est incomplète"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

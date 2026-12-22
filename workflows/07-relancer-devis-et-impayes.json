@@ -1,0 +1,755 @@
+{
+  "id": "LrESvG6zftMfS1gJ",
+  "name": "07. Relancer devis et impayés",
+  "description": "Relance par e-mail les devis et factures échus à 3 et 10 jours, puis confie le dossier à l'équipe à 20 jours. But : être payé plus vite sans oublier de client. Suivi dans la table creances. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "984eac16-a370-46de-b61e-1518db71cf3f",
+      "name": "Ajouter un devis ou une facture",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "formTitle": "Suivre un devis ou une facture",
+        "formDescription": "Les relances partent automatiquement après l’échéance.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Type",
+              "fieldName": "type",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "facture"
+                  },
+                  {
+                    "option": "devis"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Numéro",
+              "fieldName": "numero",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Client",
+              "fieldName": "client",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "E-mail du client",
+              "fieldName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Montant TTC",
+              "fieldName": "montant",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Échéance",
+              "fieldName": "echeance",
+              "fieldType": "date",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "suivre-creance",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "C’est noté. Le suivi commence à l’échéance."
+            }
+          }
+        }
+      },
+      "webhookId": "513c902d-ce5c-4095-ba3e-04e1f02c490e"
+    },
+    {
+      "id": "e665b811-0d01-48e5-9929-18cc24c7fbae",
+      "name": "Enregistrer le suivi",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ozSnxv5rqGU31bjM",
+          "cachedResultName": "creances"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "numero",
+              "condition": "eq",
+              "keyValue": "={{ $json.numero.trim() }}"
+            },
+            {
+              "keyName": "type",
+              "condition": "eq",
+              "keyValue": "={{ $json.type }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "numero": "={{ $json.numero.trim() }}",
+            "type": "={{ $json.type }}",
+            "client": "={{ $json.client }}",
+            "email": "={{ $json.email.trim().toLowerCase() }}",
+            "montant": "={{ $json.montant }}",
+            "echeance": "={{ DateTime.fromISO($json.echeance, { zone: \"Europe/Paris\" }).toISO() }}",
+            "statut": "en_attente",
+            "niveau_relance": 0
+          }
+        },
+        "options": {}
+      },
+      "notes": "Remet toujours le statut à en_attente et le niveau à 0, même pour un dossier déjà payé. À ne pas utiliser pour corriger une facture réglée."
+    },
+    {
+      "id": "c7ba856e-c8b4-4e4d-a33b-2ea304ea1026",
+      "name": "Jours ouvrés à 9 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        560
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b0f537d4-15e3-48a7-912d-f67faf7d2d26",
+      "name": "Lire les échéances dépassées",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        560
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ozSnxv5rqGU31bjM",
+          "cachedResultName": "creances"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "statut",
+              "condition": "eq",
+              "keyValue": "en_attente"
+            },
+            {
+              "keyName": "echeance",
+              "condition": "lt",
+              "keyValue": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "1bdc4e8e-b73d-4872-becc-7daa6751ea51",
+      "name": "Calculer le retard",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        560
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "j1",
+              "name": "retard",
+              "type": "number",
+              "value": "={{ Math.floor((Date.now() - new Date($json.echeance).getTime()) / 86400000) }}"
+            },
+            {
+              "id": "j2",
+              "name": "niveau",
+              "type": "number",
+              "value": "={{ Number($json.niveau_relance ?? 0) }}"
+            },
+            {
+              "id": "j3",
+              "name": "repos",
+              "type": "number",
+              "value": "={{ $json.derniere_relance ? Math.floor((Date.now() - new Date($json.derniere_relance).getTime()) / 86400000) : 999 }}"
+            }
+          ]
+        }
+      },
+      "notes": "retard = jours depuis l’échéance. niveau = rappels déjà envoyés. repos = jours depuis le dernier rappel (999 si aucun)."
+    },
+    {
+      "id": "a5617fe2-c490-4b62-8d43-54d498de78ec",
+      "name": "Garder ceux à relancer aujourd’hui",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.retard >= ([3, 10, 20][Math.min($json.niveau, 2)]) && $json.repos >= 5 }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "[3, 10, 20] : retard minimum pour le premier rappel, le deuxième, puis l’alerte à l’équipe. repos >= 5 évite deux messages trop rapprochés."
+    },
+    {
+      "id": "a16a697a-e59b-4294-8850-5dfef7be4a21",
+      "name": "Déjà relancé deux fois ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        912,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.niveau }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "38482f1f-7602-4756-b67f-cf416291ae98",
+      "name": "Alerter l’équipe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=À appeler : {{ $json.type }} {{ $json.numero }}, {{ $json.client }}",
+            "texte": "={{ $json.client }} n’a pas répondu après deux relances.\n\n{{ $json.type === \"devis\" ? \"Devis\" : \"Facture\" }} : {{ $json.numero }}\nMontant : {{ $json.montant }} €\nRetard : {{ $json.retard }} jours\nE-mail : {{ $json.email }}\n\nPlus aucune relance automatique ne partira. À vous de choisir la suite.",
+            "origine": "Relances"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "a1f35fde-a721-4e5b-99f3-d2193794bd12",
+      "name": "Alertes vraiment envoyées",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Notify renvoie ok = false si l’e-mail n’est pas parti."
+    },
+    {
+      "id": "ab6735d2-9817-4ad2-b9a8-5d8cfad0f153",
+      "name": "Passer en suivi manuel",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1632,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ozSnxv5rqGU31bjM",
+          "cachedResultName": "creances"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Garder ceux à relancer aujourd’hui\").item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "suivi_manuel",
+            "niveau_relance": 3
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "49d96815-6fac-46d4-8622-a0ae1df5ebf0",
+      "name": "Envoyer la relance",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        560
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "={{ $json.email }}",
+            "sujet": "={{ $json.type === \"devis\" ? \"Votre devis \" + $json.numero : ($json.niveau === 0 ? \"Rappel : facture \" : \"Deuxième rappel : facture \") + $json.numero }}",
+            "texte": "=Bonjour {{ $json.client }},\n\n{{ $json.type === \"devis\" ? ($json.niveau === 0 ? \"Vous avez reçu notre devis \" + $json.numero + \" d’un montant de \" + $json.montant + \" €. Avez-vous des questions, ou souhaitez-vous l’ajuster ?\" : \"Notre devis \" + $json.numero + \" est toujours en attente de votre réponse. Souhaitez-vous que nous le gardions ouvert ?\") : ($json.niveau === 0 ? \"Sauf erreur de notre part, la facture \" + $json.numero + \" de \" + $json.montant + \" € est arrivée à échéance il y a \" + $json.retard + \" jours. C’est peut-être un simple oubli.\" : \"Malgré notre premier rappel, la facture \" + $json.numero + \" de \" + $json.montant + \" € reste impayée, avec \" + $json.retard + \" jours de retard. Merci de la régler rapidement ou de nous contacter pour trouver une solution.\") }}\n\nSi c’est déjà fait, ne tenez pas compte de ce message.\n\nBien cordialement.",
+            "origine": "Relances"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "notes": "Ton volontairement neutre, sans pénalité ni menace. À relire avant la mise en service."
+    },
+    {
+      "id": "0d014cdf-c80a-4b68-9079-8a07148f8c9e",
+      "name": "Relances vraiment envoyées",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Notify renvoie ok = false si l’e-mail n’est pas parti."
+    },
+    {
+      "id": "cc2e9431-f230-40eb-9de4-ef22c2346429",
+      "name": "Noter la relance",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1632,
+        560
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ozSnxv5rqGU31bjM",
+          "cachedResultName": "creances"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Garder ceux à relancer aujourd’hui\").item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "niveau_relance": "={{ $(\"Garder ceux à relancer aujourd’hui\").item.json.niveau + 1 }}",
+            "derniere_relance": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1160ca61-5baa-4a60-a330-5b492f2e1fe0",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 980,
+        "content": "## 07. Relancer devis et impayés\n\n### Comment ça marche\nCe workflow évite d’oublier un devis sans réponse ou une facture impayée. On les ajoute par formulaire, ou directement dans la table `creances`.\n\nDu lundi au vendredi à 9 h (heure de Paris), il cherche les échéances dépassées :\n- à partir de **3 jours** de retard, premier rappel au client ;\n- à partir de **10 jours**, deuxième rappel ;\n- à partir de **20 jours**, alerte à l’équipe et fin des relances automatiques.\n\nIl y a toujours au moins 5 jours entre deux étapes, même pour une facture ajoutée très en retard.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail » et « 12. Surveiller et réparer les workflows ».\n2. Relisez les textes dans « Envoyer la relance ».\n3. **Retirez les lignes d’essai** de la table `creances`, sinon elles seront relancées.\n4. Publiez, puis ajoutez un dossier sur `/form/suivre-creance`.\n\n### Statuts dans la table `creances`\n- `en_attente` : suivi actif\n- `suivi_manuel` : à traiter par l’équipe\n- `paye`, `accepte` : à mettre à la main\n\n### Personnaliser\n- Seuils 3, 10 et 20 jours : « Garder ceux à relancer aujourd’hui »\n- Textes : « Envoyer la relance »"
+      }
+    },
+    {
+      "id": "8ffb6930-21ac-46d7-8ad9-1b76db81215a",
+      "name": "Note : ajouter un dossier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 360,
+        "content": "## 1. Ajouter un dossier\nRessaisir le même numéro met le dossier à jour et recommence les relances."
+      }
+    },
+    {
+      "id": "e5ca19a4-a5f0-4ff8-bd6c-7641627d5a23",
+      "name": "Note : attention aux paiements",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        420,
+        -20
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 640,
+        "height": 260,
+        "content": "## Attention : paiements et accords\nConcerne « Lire les échéances dépassées ».\n\nLe workflow **ne voit pas vos encaissements**. Dès qu’une facture est payée ou un devis accepté, passez son statut à `paye` ou `accepte` dans la table `creances`. Sinon, le client continue d’être relancé."
+      }
+    },
+    {
+      "id": "330d22f9-7edc-4387-ad9a-eeaf12252e40",
+      "name": "Note : trouver les retards",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        380
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1120,
+        "height": 360,
+        "content": "## 2. Trouver les retards\nSeuls les dossiers `en_attente` dont le seuil est atteint continuent.\nAprès deux rappels, c’est une personne qui prend la suite."
+      }
+    },
+    {
+      "id": "62e89f3f-2ddb-4e1d-aba7-2adcfb310e08",
+      "name": "Note : confier à l’équipe",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 680,
+        "height": 360,
+        "content": "## 4. Confier à l’équipe\nLes relances ne s’arrêtent que si l’alerte est bien partie. Sinon, elle est retentée le jour ouvré suivant."
+      }
+    },
+    {
+      "id": "cf77b054-6252-4685-af84-5d82a4f07e1a",
+      "name": "Note : relancer le client",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        380
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 680,
+        "height": 360,
+        "content": "## 3. Relancer le client\nLe texte change selon le type (devis ou facture) et le nombre de rappels.\nUn e-mail non parti ne compte pas comme une relance."
+      }
+    }
+  ],
+  "connections": {
+    "Ajouter un devis ou une facture": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer le suivi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jours ouvrés à 9 h": {
+      "main": [
+        [
+          {
+            "node": "Lire les échéances dépassées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les échéances dépassées": {
+      "main": [
+        [
+          {
+            "node": "Calculer le retard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer le retard": {
+      "main": [
+        [
+          {
+            "node": "Garder ceux à relancer aujourd’hui",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garder ceux à relancer aujourd’hui": {
+      "main": [
+        [
+          {
+            "node": "Déjà relancé deux fois ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Déjà relancé deux fois ?": {
+      "main": [
+        [
+          {
+            "node": "Alerter l’équipe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer la relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerter l’équipe": {
+      "main": [
+        [
+          {
+            "node": "Alertes vraiment envoyées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alertes vraiment envoyées": {
+      "main": [
+        [
+          {
+            "node": "Passer en suivi manuel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer la relance": {
+      "main": [
+        [
+          {
+            "node": "Relances vraiment envoyées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relances vraiment envoyées": {
+      "main": [
+        [
+          {
+            "node": "Noter la relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionTimeout": 1800,
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "b456635f-b4ba-4536-bc72-f14f30a4bfab",
+      "name": "Trouver les retards",
+      "nodeIds": [
+        "b0f537d4-15e3-48a7-912d-f67faf7d2d26",
+        "1bdc4e8e-b73d-4872-becc-7daa6751ea51",
+        "a5617fe2-c490-4b62-8d43-54d498de78ec"
+      ],
+      "description": "Lit les échéances dépassées et garde celles à relancer aujourd’hui"
+    },
+    {
+      "id": "bc0c6ee9-ec50-4817-93be-17262fbabd84",
+      "name": "Relance par e-mail",
+      "nodeIds": [
+        "49d96815-6fac-46d4-8622-a0ae1df5ebf0",
+        "0d014cdf-c80a-4b68-9079-8a07148f8c9e",
+        "cc2e9431-f230-40eb-9de4-ef22c2346429"
+      ],
+      "description": "Envoie le rappel et passe au niveau suivant seulement si le message est parti"
+    },
+    {
+      "id": "61d5f8bb-4363-4f25-a1ad-17396ed88253",
+      "name": "Reprise par l’équipe",
+      "nodeIds": [
+        "38482f1f-7602-4756-b67f-cf416291ae98",
+        "a1f35fde-a721-4e5b-99f3-d2193794bd12",
+        "ab6735d2-9817-4ad2-b9a8-5d8cfad0f153"
+      ],
+      "description": "Après deux rappels sans réponse, prévient l’équipe et arrête l’automatisme"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

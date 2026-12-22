@@ -1,0 +1,912 @@
+{
+  "id": "jnUVhnjqKLuDGIRt",
+  "name": "11. Créer et publier du contenu",
+  "description": "Transforme une idée en texte Facebook et en script vidéo par l'IA, puis publie le texte après accord par e-mail. But : publier régulièrement sans perdre le contrôle. Rien ne part sans validation. Dépend de Notify et de 12.",
+  "nodes": [
+    {
+      "id": "a5170085-82b8-4224-8afe-af6e9a9d3dd4",
+      "name": "Nouvelle idée",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "formTitle": "Proposer un contenu",
+        "formDescription": "Décrivez l’idée. Vous recevrez le texte à valider avant toute publication.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Idée",
+              "fieldName": "idee",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Ton",
+              "fieldName": "ton",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "professionnel"
+                  },
+                  {
+                    "option": "chaleureux"
+                  },
+                  {
+                    "option": "pédagogique"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "idee-contenu",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Merci, la proposition arrive par e-mail."
+            }
+          }
+        }
+      },
+      "webhookId": "72e3440a-cd2f-4b84-b2ba-0945c7a976a7"
+    },
+    {
+      "id": "024aa550-4f02-40a6-a6b2-e262638ae5a2",
+      "name": "Préparer la fiche",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "reference",
+              "type": "string",
+              "value": "=CONTENU-{{ $now.toFormat(\"yyyyLLdd-HHmmss\") }}-{{ $execution.id }}"
+            },
+            {
+              "id": "f2",
+              "name": "idee",
+              "type": "string",
+              "value": "={{ $json.idee.trim().slice(0, 3000) }}"
+            },
+            {
+              "id": "f3",
+              "name": "ton",
+              "type": "string",
+              "value": "={{ $json.ton }}"
+            }
+          ]
+        }
+      },
+      "notes": "La référence contient la date et le numéro d’exécution : elle permet de retrouver la bonne ligne après la pause de validation."
+    },
+    {
+      "id": "a2d70803-3f74-4ec4-8cd2-6aa9a18175bd",
+      "name": "Rédiger le texte et le script",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        480,
+        160
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Idée : {{ $json.idee }}\nTon : {{ $json.ton }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "Tu écris en français pour la page Facebook d’une petite entreprise. Phrases courtes, un seul message, une invitation claire à la fin. N’invente aucun chiffre, prix, date, avis client ni promesse : écris [à compléter] s’il manque une information. Pas plus de deux émojis ni de trois mots-dièse. Propose aussi un script de vidéo courte."
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "L’IA a pour consigne d’écrire [à compléter] au lieu d’inventer un prix, une date, un chiffre ou un avis. 3 essais."
+    },
+    {
+      "id": "4c2b1535-87e6-4c3c-a25f-8c85b36e423e",
+      "name": "Claude",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        448,
+        384
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-6"
+        },
+        "options": {
+          "maxTokensToSample": 3000
+        }
+      }
+    },
+    {
+      "id": "999ae901-b368-4f51-9605-4d1fc4959aeb",
+      "name": "Format attendu",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        608,
+        384
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"titre\":{\"type\":\"string\"},\"texte\":{\"type\":\"string\",\"description\":\"Publication prête à lire, 1200 caractères au plus\"},\"script_video\":{\"type\":\"string\",\"description\":\"Script de 30 à 45 secondes, plan par plan\"}},\"required\":[\"titre\",\"texte\",\"script_video\"]}",
+        "autoFix": true
+      }
+    },
+    {
+      "id": "0aeb17ca-4eea-4234-b259-a178f1716c10",
+      "name": "Claude (correction du format)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        688,
+        592
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-6"
+        },
+        "options": {
+          "maxTokensToSample": 3000
+        }
+      },
+      "notes": "Ne sert que si la première réponse de l’IA ne respecte pas le format attendu."
+    },
+    {
+      "id": "82a0d260-2cc0-4e17-9915-312affdad252",
+      "name": "Garder la proposition",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        864,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tcILOEnFOY5NmHBV",
+          "cachedResultName": "contenus"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "reference": "={{ $(\"Préparer la fiche\").first().json.reference }}",
+            "idee": "={{ $(\"Préparer la fiche\").first().json.idee }}",
+            "titre": "={{ $json.output.titre }}",
+            "texte": "={{ $json.output.texte }}",
+            "script_video": "={{ $json.output.script_video }}",
+            "statut": "a_valider",
+            "lien": ""
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "698fbfcd-4de5-43a3-8f16-8c2a76e66689",
+      "name": "Demander la validation",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1144,
+        160
+      ],
+      "parameters": {
+        "resource": "email",
+        "operation": "sendAndWait",
+        "fromEmail": "<__PLACEHOLDER_VALUE__Adresse d’envoi__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Adresse de la personne qui valide__>",
+        "subject": "=[n8n] À valider : {{ $json.titre }}",
+        "message": "=Texte qui sera publié sur Facebook :\n\n{{ $json.texte }}\n\nScript vidéo (non publié) :\n\n{{ $json.script_video }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Publier",
+            "disapproveLabel": "Refuser"
+          }
+        },
+        "options": {
+          "appendAttribution": false,
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 3,
+              "resumeUnit": "days"
+            }
+          }
+        }
+      },
+      "webhookId": "0614e764-28df-4edd-854b-a614a1a768e5",
+      "notes": "À régler : adresse d’envoi et adresse de la personne qui valide. Ce nœud utilise son propre accès SMTP, il ne passe pas par Notify."
+    },
+    {
+      "id": "b8dae443-daa6-44c8-8b66-2ff49088ca1a",
+      "name": "Publication acceptée ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1384,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data?.approved === true && !$(\"Garder la proposition\").first().json.texte.includes(\"[à compléter]\") }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "notes": "Deux conditions : un clic sur « Publier », et aucun [à compléter] dans le texte."
+    },
+    {
+      "id": "f772cd56-25d9-42ec-a239-c1cf191b9779",
+      "name": "Publier sur la page Facebook",
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1.1,
+      "position": [
+        1664,
+        160
+      ],
+      "parameters": {
+        "authType": "accessToken",
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "me",
+        "edge": "feed",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $(\"Garder la proposition\").first().json.texte }}"
+              }
+            ]
+          }
+        }
+      },
+      "notes": "Pas de nouvel essai automatique : une réponse perdue créerait une publication en double.",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cc8e41e8-db9c-4dc2-a31b-d10b68e56840",
+      "name": "Publication confirmée ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1904,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ typeof $json.id === \"string\" && $json.id.includes(\"_\") && !$json.error }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "39b69873-7ba1-45ee-bb6d-d9e14316ba9a",
+      "name": "Noter la publication",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2184,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tcILOEnFOY5NmHBV",
+          "cachedResultName": "contenus"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Préparer la fiche\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "publie",
+            "lien": "=https://www.facebook.com/{{ $json.id }}"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "52c71554-ef93-4655-bbdd-5913b5336767",
+      "name": "Confirmer la publication",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2408,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Publié : {{ $json.titre }}",
+            "texte": "=La publication est en ligne :\n{{ $json.lien }}\n\nLe script vidéo est dans la table « contenus », prêt à filmer.",
+            "origine": "Contenu"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "8264656a-3636-4477-b871-527e3b6e499f",
+      "name": "Noter l’échec",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2184,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tcILOEnFOY5NmHBV",
+          "cachedResultName": "contenus"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Préparer la fiche\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "echec_publication"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5a4ac83c-040b-45b6-a947-d1424d1c85cd",
+      "name": "Signaler l’échec",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2408,
+        540
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Publication échouée : {{ $json.titre }}",
+            "texte": "=Facebook n’a pas confirmé la publication {{ $json.reference }}.\n\nRegardez d’abord si elle apparaît sur la page, puis vérifiez l’accès Facebook dans n8n.",
+            "origine": "Contenu"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "057371bf-723d-4f45-ac53-28c79982a857",
+      "name": "Noter le refus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1144,
+        540
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "tcILOEnFOY5NmHBV",
+          "cachedResultName": "contenus"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Préparer la fiche\").first().json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "statut": "={{ $json.data?.approved === true ? \"a_completer\" : ($json.data?.approved === false ? \"refuse\" : \"sans_reponse\") }}"
+          }
+        },
+        "options": {}
+      },
+      "notes": "Choisit le statut : a_completer si la personne avait accepté, refuse si elle a refusé, sans_reponse après 3 jours."
+    },
+    {
+      "id": "4e489d8c-3042-4a12-a802-a020b450ac9e",
+      "name": "Confirmer que rien n’est publié",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1368,
+        540
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YrE2jCnSqsaYcGqp",
+          "cachedResultName": "Notify: envoyer un e-mail"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "destinataire": "",
+            "sujet": "=Non publié : {{ $json.titre }}",
+            "texte": "=La proposition {{ $json.reference }} n’a pas été publiée.\nRaison : {{ $json.statut === \"refuse\" ? \"refusée\" : ($json.statut === \"a_completer\" ? \"le texte contient encore [à compléter]\" : \"pas de réponse sous 3 jours\") }}.\n\nLe texte reste dans la table « contenus ».",
+            "origine": "Contenu"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "00fb06e4-f5c1-4254-88f3-ac3214940b14",
+      "name": "Note : vue d’ensemble",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -20
+      ],
+      "parameters": {
+        "color": 1,
+        "width": 560,
+        "height": 1080,
+        "content": "## 11. Créer et publier du contenu\n\n### Comment ça marche\nCe workflow aide à publier régulièrement sans perdre le contrôle. On décrit une idée dans un formulaire. L’IA rédige un texte pour Facebook et un script de vidéo courte, gardés dans la table `contenus`.\n\nUne personne reçoit le tout par e-mail et choisit « Publier » ou « Refuser ». **Sans accord sous 3 jours, rien n’est publié.** Un texte qui contient encore [à compléter] n’est jamais publié.\n\nSeul le texte part sur Facebook. La vidéo reste à filmer.\n\n### Mise en service\n1. Configurez et publiez « Notify: envoyer un e-mail » et « 12. Surveiller et réparer les workflows ».\n2. Connectez Anthropic, et SMTP dans « Demander la validation ». Remplissez-y aussi les deux adresses.\n3. Connectez un jeton d’accès de la page Facebook, pas celui d’un profil personnel.\n4. Pour valider depuis un téléphone, n8n doit avoir une adresse https publique. Sinon, les boutons de l’e-mail ne marchent que sur cet ordinateur.\n5. Publiez, proposez une idée sur `/form/idee-contenu` et cliquez d’abord sur « Refuser ».\n\n### Statuts dans la table `contenus`\n- `a_valider`, `publie`, `refuse`\n- `a_completer` : accepté, mais le texte contient [à compléter]\n- `sans_reponse` : pas de réponse sous 3 jours\n- `echec_publication` : Facebook n’a pas confirmé\n\n### Personnaliser\n- Style et règles : « Rédiger le texte et le script »\n- Délai de réponse : « Demander la validation »"
+      }
+    },
+    {
+      "id": "eb0b862f-a6a7-4d40-9f66-6ce11208d942",
+      "name": "Note : rédiger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 1080,
+        "height": 780,
+        "content": "## 1. Rédiger\nLa proposition est gardée avant l’envoi de l’e-mail : elle n’est pas perdue si l’envoi échoue.\nSi l’IA échoue 3 fois, le workflow 12 est déclenché."
+      }
+    },
+    {
+      "id": "95943ebc-5489-4952-b3cb-c91a997fa5dd",
+      "name": "Note : faire valider",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 360,
+        "content": "## 2. Faire valider\nLe workflow se met en pause jusqu’à la réponse, 3 jours au plus."
+      }
+    },
+    {
+      "id": "96fff66c-b489-4dcc-80ad-9784a6afd87b",
+      "name": "Note : rien n’est publié",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 340,
+        "content": "## Rien n’est publié\nRefus, absence de réponse ou texte incomplet. La raison est notée et envoyée à l’équipe."
+      }
+    },
+    {
+      "id": "9948f974-0df2-45bd-965e-9b5a2de23426",
+      "name": "Note : publier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 360,
+        "content": "## 3. Publier\nLa publication n’est considérée comme réussie que si Facebook renvoie son identifiant."
+      }
+    },
+    {
+      "id": "70e32d3a-0cee-4f11-a423-0521c581e59f",
+      "name": "Note : attention avant de cliquer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        360
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 460,
+        "height": 340,
+        "content": "## Attention : publication immédiate\nConcerne « Demander la validation ».\n\nUn clic sur « Publier » met le texte en ligne aussitôt, sans autre confirmation. **Ne transférez pas cet e-mail** : toute personne qui l’a peut cliquer.\n\nRelisez les faits, les prix et les dates : l’IA peut se tromper."
+      }
+    },
+    {
+      "id": "71835720-4de9-4a62-b836-8aae20527e19",
+      "name": "Note : publication réussie",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        -20
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 360,
+        "content": "## 4. Confirmer\nLe lien est gardé dans `contenus` et envoyé à l’équipe."
+      }
+    },
+    {
+      "id": "2ffa7836-e218-48da-bd4b-c54f02701271",
+      "name": "Note : publication échouée",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        360
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 460,
+        "height": 340,
+        "content": "## Publication échouée\nVérifiez d’abord la page : le texte a pu être publié sans que la réponse arrive."
+      }
+    }
+  ],
+  "connections": {
+    "Nouvelle idée": {
+      "main": [
+        [
+          {
+            "node": "Préparer la fiche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la fiche": {
+      "main": [
+        [
+          {
+            "node": "Rédiger le texte et le script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédiger le texte et le script": {
+      "main": [
+        [
+          {
+            "node": "Garder la proposition",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Rédiger le texte et le script",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format attendu": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Rédiger le texte et le script",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude (correction du format)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Format attendu",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garder la proposition": {
+      "main": [
+        [
+          {
+            "node": "Demander la validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demander la validation": {
+      "main": [
+        [
+          {
+            "node": "Publication acceptée ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publication acceptée ?": {
+      "main": [
+        [
+          {
+            "node": "Publier sur la page Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Noter le refus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publier sur la page Facebook": {
+      "main": [
+        [
+          {
+            "node": "Publication confirmée ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publication confirmée ?": {
+      "main": [
+        [
+          {
+            "node": "Noter la publication",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Noter l’échec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter la publication": {
+      "main": [
+        [
+          {
+            "node": "Confirmer la publication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter l’échec": {
+      "main": [
+        [
+          {
+            "node": "Signaler l’échec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter le refus": {
+      "main": [
+        [
+          {
+            "node": "Confirmer que rien n’est publié",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "errorWorkflow": "IrB071XfYG7nQPoA",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "a0a046a5-ad9c-48ae-96c1-2037b4911284",
+      "name": "Rédiger et faire valider",
+      "nodeIds": [
+        "024aa550-4f02-40a6-a6b2-e262638ae5a2",
+        "a2d70803-3f74-4ec4-8cd2-6aa9a18175bd",
+        "4c2b1535-87e6-4c3c-a25f-8c85b36e423e",
+        "999ae901-b368-4f51-9605-4d1fc4959aeb",
+        "0aeb17ca-4eea-4234-b259-a178f1716c10",
+        "82a0d260-2cc0-4e17-9915-312affdad252",
+        "698fbfcd-4de5-43a3-8f16-8c2a76e66689"
+      ],
+      "description": "L’IA rédige, la proposition est gardée puis envoyée pour validation"
+    },
+    {
+      "id": "3845d5d2-327d-44b3-ab16-1244ba3373e6",
+      "name": "Publication réussie",
+      "nodeIds": [
+        "39b69873-7ba1-45ee-bb6d-d9e14316ba9a",
+        "52c71554-ef93-4655-bbdd-5913b5336767"
+      ],
+      "description": "Note le lien et confirme"
+    },
+    {
+      "id": "bab8a7f7-5ba5-4d1f-b58c-458d25400f80",
+      "name": "Publication échouée",
+      "nodeIds": [
+        "8264656a-3636-4477-b871-527e3b6e499f",
+        "5a4ac83c-040b-45b6-a947-d1424d1c85cd"
+      ],
+      "description": "Note l’échec et prévient"
+    },
+    {
+      "id": "726c34f5-662a-4c28-828f-a66a030f56f4",
+      "name": "Publication refusée",
+      "nodeIds": [
+        "057371bf-723d-4f45-ac53-28c79982a857",
+        "4e489d8c-3042-4a12-a802-a020b450ac9e"
+      ],
+      "description": "Note le refus ou l’absence de réponse"
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}
